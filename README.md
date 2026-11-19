@@ -34,6 +34,17 @@ Messages are `TextMessage` (with mentions), `ImageMessage`, `AudioMessage`, `Vid
 `send(…, root: id)` and `chat.replies(id)`. Live: `chat.receipts` (each member's delivered and seen),
 `chat.typing` and `chat.type()`, `Messaging.i.online()`, `offline()` and `presence(ids)`.
 
+## Pushes
+
+Your server sends a push when a message is kept, with `ChatPush(...).toData()` as its data (which chat, which
+message, its seq; never its words). On the phone:
+
+```dart
+await Messaging.i.token(deviceId, pushToken);           // again whenever the token changes
+final notice = (await Messaging.i.push(message.data)).value;   // also in a background handler, once logged in
+if (notice != null && notice.show) showNotification(notice.message, mentioned: notice.mentioned);
+```
+
 ## Your server, files and phone store
 
 The package has no external dependency: your app builds each of them as a delegate (`ChatRemote`, `ChatFiles`,

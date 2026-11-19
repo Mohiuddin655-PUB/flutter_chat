@@ -243,6 +243,12 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
       expect(heard.last[a]!.lastSeen, isNotNull);
     });
 
+    test('a device gets pushes at its token, and stops', () async {
+      expect((await r(a).device(a, 'phone-1', 'token-1')).ok, isTrue);
+      expect((await r(a).device(a, 'phone-1', 'token-2')).ok, isTrue);
+      expect((await r(a).device(a, 'phone-1', null)).ok, isTrue);
+    });
+
     test('wipe takes a user\'s threads away', () async {
       final t = await pair();
       await r(a).send(text(t.id, a, 'bye'), t.members);

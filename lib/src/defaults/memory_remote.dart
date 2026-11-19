@@ -31,6 +31,9 @@ class MemoryRemote implements ChatRemote {
   final _feeds = <String, StreamController<Message>>{};
   final _live = MemoryLive();
 
+  /// Each user's devices and their push tokens (for tests to look at).
+  final devices = <String, Map<String, String>>{};
+
   ChatResult<T>? _offline<T>() => reachable ? null : const ChatFailed(ChatFailure.unreachable);
 
   List<InboxEntry> _sorted(String uid) {
@@ -284,6 +287,14 @@ class MemoryRemote implements ChatRemote {
 
   @override
   Stream<Map<String, ChatPresence>> watchPresence(List<String> ids) => _live.watch(() => _live.presenceOf(ids));
+
+  @override
+  Future<ChatResult<void>> device(String uid, String deviceId, String? token) async {
+    if (_offline<void>() case final failed?) return failed;
+    if (!ChatIds.valid(uid) || deviceId.isEmpty) return const ChatFailed(ChatFailure.invalid);
+    token == null ? devices[uid]?.remove(deviceId) : (devices[uid] ??= {})[deviceId] = token;
+    return const ChatOk(null);
+  }
 
   @override
   Future<ChatResult<void>> close(String threadId, String by) async {

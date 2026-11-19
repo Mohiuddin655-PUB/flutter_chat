@@ -70,6 +70,9 @@ abstract interface class ChatRemote {
   /// Whether each of [ids] is here, and when they last were, each time one changes.
   Stream<Map<String, ChatPresence>> watchPresence(List<String> ids);
 
+  /// [uid]'s device [deviceId] gets pushes at [token] (a push service's address); a null [token] stops them.
+  Future<ChatResult<void>> device(String uid, String deviceId, String? token);
+
   /// Closed for every member by [by]: nothing can be written in it again.
   Future<ChatResult<void>> close(String threadId, String by);
 

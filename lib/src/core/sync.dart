@@ -1,0 +1,27 @@
+import '../models/chat_page.dart';
+import '../models/chat_result.dart';
+import '../models/message.dart';
+import 'guard.dart';
+import 'session.dart';
+
+/// [threadId]'s messages after what this phone has, up to [upTo], kept on the phone (through the middleware), without
+/// opening the chat: what a push needs. Gives the messages fetched.
+Future<List<Message>> pull(ChatSession s, String threadId, {required int upTo}) async {
+  final local = s.config.local, remote = s.config.remoteOf(threadId);
+  var synced = await local.synced(s.uid, threadId);
+  final fetched = <Message>[];
+  while (synced < upTo) {
+    final page = await guard<ChatPage<Message>>(s.config, 'push pull', () => remote.since(threadId, synced, limit: s.config.limits.page));
+    if (page is! ChatOk<ChatPage<Message>> || page.value.items.isEmpty) break;
+    final fresh = [for (final m in page.value.items) ?s.received(m)];
+    final last = page.value.items.map((m) => m.seq).reduce((a, b) => a > b ? a : b);
+    await quietly(s.config, 'push keep', () async {
+      await local.saveMessages(s.uid, threadId, fresh);
+      await local.saveSynced(s.uid, threadId, last);
+    });
+    fetched.addAll(fresh);
+    synced = last;
+    if (page.value.last) break;
+  }
+  return fetched;
+}

@@ -30,6 +30,7 @@ export 'src/models/chat_file.dart';
 export 'src/models/chat_live.dart';
 export 'src/models/chat_member.dart';
 export 'src/models/chat_page.dart';
+export 'src/models/chat_push.dart';
 export 'src/models/chat_report.dart';
 export 'src/models/chat_start.dart';
 export 'src/models/chat_result.dart';

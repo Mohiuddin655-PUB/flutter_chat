@@ -1,3 +1,11 @@
+## 0.6.0
+
+- Pushes: Messaging.i.token (this phone's push address, dropped at logout) and Messaging.i.push (a push's message
+  fetched onto the phone, in a background engine too, with whether to show it and whether it names the user).
+- ChatPush: the keys an app's server puts in a push's data (no words: the phone fetches them); ChatNotice.
+- ChatRemote.device; testChatRemote covers it.
+- An open chat's catching up is shared: asked twice at once, it runs once.
+
 ## 0.5.0
 
 - Events on messages, kept by seq like any message and silent for the inbox: Chat.edit, unsend, react, unreact

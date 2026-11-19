@@ -78,7 +78,6 @@ class Chat {
   int _rowSeq = 0;
   bool _older = true;
   bool _top = false;
-  bool _syncing = false;
   StreamSubscription<Message>? _watch;
   final _subs = <StreamSubscription<Object?>>[];
   Timer? _again;
@@ -126,24 +125,29 @@ class Chat {
     if (ahead && _watch != null) unawaited(_catchUp());
   }
 
-  /// Only what is missing, after [_synced], a page at a time; nothing read when the row says nothing is new.
-  Future<void> _catchUp() async {
-    if (_syncing) return;
-    _syncing = true;
-    try {
-      while (_rowSeq == 0 || _rowSeq > _synced) {
-        final page = await guard<ChatPage<Message>>(_s.config, 'chat since', () => _remote.since(id, _synced, limit: _s.config.limits.page));
-        if (page case ChatOk(:final value)) {
-          if (value.items.isEmpty) break;
-          await _heard(value.items);
-          if (value.last) break;
-        } else {
-          break;
-        }
+  /// Only what is missing, after [_synced], a page at a time; nothing read when the row says nothing is new. Asked
+  /// again while it runs, it gives the same run.
+  Future<void> _catchUp() => _sync ??= _fetch().whenComplete(() => _sync = null);
+  Future<void>? _sync;
+
+  Future<void> _fetch() async {
+    while (_rowSeq == 0 || _rowSeq > _synced) {
+      final page = await guard<ChatPage<Message>>(_s.config, 'chat since', () => _remote.since(id, _synced, limit: _s.config.limits.page));
+      if (page case ChatOk(:final value)) {
+        if (value.items.isEmpty) break;
+        await _heard(value.items);
+        if (value.last) break;
+      } else {
+        break;
       }
-    } finally {
-      _syncing = false;
     }
+  }
+
+  /// Everything up to [seq] fetched and kept (a push said it is there).
+  Future<void> reach(int seq) async {
+    if (seq > _rowSeq) _rowSeq = seq;
+    await _catchUp();
+    if (_synced < seq) await _catchUp();
   }
 
   void _listen() {

@@ -7,17 +7,20 @@ import 'config.dart';
 import 'core/guard.dart';
 import 'core/outbox.dart';
 import 'core/session.dart';
+import 'core/sync.dart';
 import 'ids.dart';
 import 'inbox.dart';
 import 'models/chat_event.dart';
 import 'models/chat_failure.dart';
 import 'models/chat_live.dart';
 import 'models/chat_page.dart';
+import 'models/chat_push.dart';
 import 'models/chat_report.dart';
 import 'models/chat_result.dart';
 import 'models/chat_start.dart';
 import 'models/chat_thread.dart';
 import 'models/message.dart';
+import 'models/message_content.dart';
 
 /// The one way in: the app calls [init] once, then [login]; the inbox and each chat are made by the package.
 class Messaging {
@@ -29,6 +32,9 @@ class Messaging {
   ChatSession? _session;
   Outbox? _outbox;
   Inbox _inbox = Inbox(null);
+
+  /// This phone's push address, as last given ([token]).
+  ({String device, String token})? _device;
   final _events = StreamController<ChatEvent>.broadcast();
   final _stack = ValueNotifier<List<Chat>>(const []);
 
@@ -71,10 +77,12 @@ class Messaging {
     return const ChatOk(null);
   }
 
-  /// Everything of the user dropped from memory (this phone's copy stays for their next login).
+  /// Everything of the user dropped from memory (this phone's copy stays for their next login); this phone gets no
+  /// more of their pushes.
   Future<void> logout() async {
     final s = _session;
     if (s == null) return;
+    if (_device case final d?) await guard<void>(_config, 'device', () => _config.remote.device(s.uid, d.device, null));
     s.ended = true;
     for (final chat in [..._stack.value, ..._kept.values]) {
       chat.pause();
@@ -98,6 +106,43 @@ class Messaging {
     if (_session == null) return;
     _outbox?.wake();
     await _inbox.refresh();
+  }
+
+  /// This phone ([deviceId], the app's own id for it) gets the user's pushes at [token] (a push service's address,
+  /// given again whenever it changes).
+  Future<ChatResult<void>> token(String deviceId, String token) async {
+    final s = _session;
+    if (s == null) return const ChatFailed(ChatFailure.signedOut);
+    if (deviceId.isEmpty || token.isEmpty) return const ChatFailed(ChatFailure.invalid);
+    final done = await guard<void>(_config, 'device', () => _config.remote.device(s.uid, deviceId, token));
+    if (done.ok) _device = (device: deviceId, token: token);
+    return done;
+  }
+
+  /// A push came ([data], as the push service gave it): its message fetched onto the phone, and whether to show it.
+  /// Null when it isn't a chat's push. Works without opening anything (in a background engine too, once logged in).
+  Future<ChatResult<ChatNotice?>> push(Map<String, Object?> data) async {
+    final p = ChatPush.parse(data);
+    if (p == null) return const ChatOk(null);
+    final s = _session;
+    if (s == null) return const ChatFailed(ChatFailure.signedOut);
+    final open = _chatOf(p.threadId);
+    if (open != null && _stack.value.contains(open)) {
+      // Open: it fetches the message itself.
+      await open.reach(p.seq);
+    } else {
+      await pull(s, p.threadId, upTo: p.seq);
+    }
+    final kept = await _config.local.messages(s.uid, p.threadId, before: p.seq + 1, limit: 1);
+    final message = kept.where((m) => m.id == p.messageId).firstOrNull;
+    if (message == null) return const ChatFailed(ChatFailure.unreachable);
+    final content = message.content;
+    final mentioned = content is TextMessage && content.mentions.contains(s.uid);
+    final row = _inbox.row(p.threadId);
+    final blocked = row?.partner != null && (await _config.blocks.among(s.uid, [row!.partner!])).isNotEmpty;
+    final show = top?.id != p.threadId && message.from != s.uid && !message.content.silent && !blocked &&
+        !_inbox.marks.value.isMuted(p.threadId, DateTime.now());
+    return ChatOk(ChatNotice(message: message, row: row, show: show, mentioned: mentioned));
   }
 
   /// The user is here (the app came to the front): the others see them online.
