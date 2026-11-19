@@ -20,6 +20,7 @@ import 'models/chat_result.dart';
 import 'models/chat_start.dart';
 import 'models/chat_thread.dart';
 import 'models/message.dart';
+import 'models/outbox_item.dart';
 import 'models/message_content.dart';
 
 /// The one way in: the app calls [init] once, then [login]; the inbox and each chat are made by the package.
@@ -52,6 +53,26 @@ class Messaging {
   /// The open chats, the one the user sees last.
   ValueListenable<List<Chat>> get stack => _stack;
 
+  /// What waits to go (or failed), oldest first, across every chat: for the app's uploads notification and its
+  /// background job.
+  ValueListenable<List<OutboxItem>> get waiting => _waiting;
+  final _waiting = ValueNotifier<List<OutboxItem>>(const []);
+
+  /// How far each waiting message's files are, 0 to 1, by message id.
+  ValueListenable<Map<String, double>> get uploads => _uploads;
+  final _uploads = ValueNotifier<Map<String, double>>(const {});
+
+  void _mirror() {
+    _waiting.value = _outbox?.items.value ?? const [];
+    _uploads.value = _outbox?.progress.value ?? const {};
+  }
+
+  void _follow(Outbox outbox) {
+    outbox.items.addListener(_mirror);
+    outbox.progress.addListener(_mirror);
+    _mirror();
+  }
+
   /// The chat the user sees, or null.
   Chat? get top => _stack.value.lastOrNull;
 
@@ -71,6 +92,7 @@ class Messaging {
     await logout();
     final s = _session = ChatSession(userId, _config, _events);
     final outbox = _outbox = Outbox(s);
+    _follow(outbox);
     _inbox = Inbox(s)..onRow = (row) => _chatOf(row.threadId)?.follow(row);
     await _inbox.start();
     await outbox.start();
@@ -93,6 +115,7 @@ class Messaging {
     _inbox = Inbox(null);
     _outbox?.close();
     _outbox = null;
+    _mirror();
     _session = null;
   }
 
@@ -300,7 +323,9 @@ class Messaging {
     final done = await guard<void>(_config, 'wipe', () => _config.remote.wipe(s.uid));
     if (!done.ok) {
       // Not gone: what waited goes on.
-      await (_outbox = Outbox(s)).start();
+      final outbox = _outbox = Outbox(s);
+      _follow(outbox);
+      await outbox.start();
       return done;
     }
     await quietly(_config, 'wipe local', () => _config.local.clear(s.uid));
