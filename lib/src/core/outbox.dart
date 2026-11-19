@@ -37,6 +37,9 @@ class Outbox {
   Timer? _timer;
   int _misses = 0;
   bool _running = false;
+
+  /// Asked to run while running: it runs again as soon as it ends.
+  bool _rerun = false;
   bool _closed = false;
 
   Future<void> start() async {
@@ -81,9 +84,37 @@ class Outbox {
     unawaited(_sent.close());
   }
 
+  /// How long a runner holds the outbox, and how often it says it still does.
+  static const _hold = Duration(seconds: 30);
+  static const _renew = Duration(seconds: 10);
+
+  Future<bool> _lease() async {
+    try {
+      return await _s.config.local.lease(_s.uid, _s.config.runner, until: DateTime.now().add(_hold));
+    } catch (error, stack) {
+      tell(_s.config, error, stack, 'outbox lease');
+      return false;
+    }
+  }
+
   Future<void> _run() async {
-    if (_running || _closed) return;
+    if (_closed) return;
+    if (_running) {
+      _rerun = true;
+      return;
+    }
+    if (!items.value.any((i) => i.waiting)) return;
     _running = true;
+    if (!await _lease()) {
+      // Another runner (the app or its job) sends it now: this one looks again later.
+      _running = false;
+      for (final waiting in items.value.where((i) => i.waiting)) {
+        _finish(waiting.id, SendQueued(waiting.message));
+      }
+      _later();
+      return;
+    }
+    final renew = Timer.periodic(_renew, (_) => unawaited(_lease()));
     try {
       while (!_closed) {
         final next = items.value.where((i) => i.waiting).firstOrNull;
@@ -94,8 +125,15 @@ class Outbox {
         }
       }
     } finally {
+      renew.cancel();
+      await quietly(_s.config, 'outbox release', () => _s.config.local.release(_s.uid, _s.config.runner));
       _running = false;
       _changed();
+      if (_rerun) {
+        _rerun = false;
+        _timer?.cancel();
+        unawaited(_run());
+      }
     }
   }
 
@@ -103,20 +141,35 @@ class Outbox {
   Future<bool> _send(OutboxItem item) async {
     var current = item;
     final files = [...current.message.content.files];
-    for (final (n, file) in files.indexed) {
-      if (current.up.contains(n)) continue;
-      final put = await guard<ChatFile>(_s.config, 'outbox upload', () => _s.config.files.put(
-        file,
-        threadId: current.message.threadId,
-        messageId: current.id,
-        n: n,
-        sender: _s.uid,
-        members: current.members,
-        progress: (done) => _progress(current.id, (n + done) / files.length),
-      ));
-      if (put case ChatFailed(:final failure)) return _failed(current, failure);
-      files[n] = (put as ChatOk<ChatFile>).value;
-      current = current.copyWith(up: {...current.up, n}, message: current.message.copyWith(content: current.message.content.withFiles(files)));
+    final done = <int, double>{};
+    void moved(int n, double part) {
+      done[n] = part;
+      final upAlready = current.up.length;
+      _progress(current.id, (upAlready + done.values.fold<double>(0, (a, b) => a + b)) / files.length);
+    }
+
+    // Up to [ChatLimits.uploads] of its files at once.
+    final waiting = [for (var n = 0; n < files.length; n++) if (!current.up.contains(n)) n];
+    for (var start = 0; start < waiting.length; start += _s.config.limits.uploads) {
+      final batch = waiting.skip(start).take(_s.config.limits.uploads).toList();
+      final puts = await Future.wait([
+        for (final n in batch)
+          guard<ChatFile>(_s.config, 'outbox upload', () => _s.config.files.put(
+            files[n],
+            threadId: current.message.threadId,
+            messageId: current.id,
+            n: n,
+            sender: _s.uid,
+            members: current.members,
+            progress: (part) => moved(n, part),
+          )),
+      ]);
+      for (final (i, put) in puts.indexed) {
+        if (put case ChatFailed(:final failure)) return _failed(current, failure);
+        files[batch[i]] = (put as ChatOk<ChatFile>).value;
+        done.remove(batch[i]);
+      }
+      current = current.copyWith(up: {...current.up, ...batch}, message: current.message.copyWith(content: current.message.content.withFiles(files)));
       _update(current.id, (_) => current);
       await _save();
     }

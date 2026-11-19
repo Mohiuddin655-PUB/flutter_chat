@@ -11,6 +11,7 @@ class MemoryLocal implements ChatLocal {
   final _synced = <String, Map<String, int>>{};
   final _outbox = <String, List<OutboxItem>>{};
   final _marks = <String, InboxMarks>{};
+  final _leases = <String, ({String runner, DateTime until})>{};
 
   @override
   Future<List<InboxEntry>> inbox(String uid) async => [...?_inbox[uid]];
@@ -53,6 +54,19 @@ class MemoryLocal implements ChatLocal {
 
   @override
   Future<void> saveMarks(String uid, InboxMarks marks) async => _marks[uid] = marks;
+
+  @override
+  Future<bool> lease(String uid, String runner, {required DateTime until}) async {
+    final held = _leases[uid];
+    if (held != null && held.runner != runner && held.until.isAfter(DateTime.now())) return false;
+    _leases[uid] = (runner: runner, until: until);
+    return true;
+  }
+
+  @override
+  Future<void> release(String uid, String runner) async {
+    if (_leases[uid]?.runner == runner) _leases.remove(uid);
+  }
 
   @override
   Future<void> clear(String uid) async {

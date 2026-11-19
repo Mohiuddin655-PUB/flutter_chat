@@ -90,6 +90,29 @@ void main() {
     expect(chat.messages.value.single.seq, 1);
   });
 
+  test('while another runner holds the outbox, a message waits for it', () async {
+    final local = MemoryLocal();
+    await local.lease(me, 'job', until: DateTime.now().add(const Duration(minutes: 1)));
+    await Messaging.i.init(MessagingConfig(remote: remote, local: local));
+    await Messaging.i.login(me);
+    final chat = await thread();
+    expect(await chat.send(const TextMessage('wait')), isA<SendQueued>());
+    await local.release(me, 'job');
+    await Messaging.i.wake();
+    await settle();
+    expect(chat.messages.value.single.status, MessageStatus.sent);
+  });
+
+  test('the files of a message go up, several at once', () async {
+    await Messaging.i.init(MessagingConfig(remote: remote, limits: const ChatLimits(uploads: 3)));
+    await Messaging.i.login(me);
+    final chat = await thread();
+    final photos = [for (var n = 0; n < 5; n++) ChatFile(local: '/photo$n.jpg', size: 10, type: 'image/jpeg')];
+    final sent = await chat.send(ImageMessage(photos));
+    expect(sent, isA<SendDone>());
+    expect((sent as SendDone).message.content.files.every((f) => f.remote != null), isTrue);
+  });
+
   test('the same message twice is kept once', () async {
     final chat = await thread();
     final m = Message(id: ChatIds.next(), threadId: chat.id, from: me, at: DateTime.now(), content: const TextMessage('once'));

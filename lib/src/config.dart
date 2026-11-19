@@ -26,6 +26,7 @@ class MessagingConfig {
     this.middleware = const [],
     this.extensions = const [],
     this.limits = const ChatLimits(),
+    this.runner = 'app',
   }) : remote = remote ?? MemoryRemote(),
        files = files ?? MemoryFiles(),
        local = local ?? MemoryLocal(),
@@ -53,6 +54,9 @@ class MessagingConfig {
   final List<ChatExtension> extensions;
 
   final ChatLimits limits;
+
+  /// Who sends here ("app", or a background job's own name): only one runner sends an account's outbox at a time.
+  final String runner;
 
   /// The server for [threadId]: an extension that owns it, else [remote].
   ChatRemote remoteOf(String threadId) {

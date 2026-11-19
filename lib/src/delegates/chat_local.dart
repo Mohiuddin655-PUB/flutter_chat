@@ -26,6 +26,13 @@ abstract interface class ChatLocal {
   Future<InboxMarks> marks(String uid);
   Future<void> saveMarks(String uid, InboxMarks marks);
 
+  /// [uid]'s outbox taken (or kept) by [runner] until [until]; false while another runner holds it (the app and its
+  /// background job never send at once). A lasting store keeps it where both can see it.
+  Future<bool> lease(String uid, String runner, {required DateTime until});
+
+  /// [runner] lets [uid]'s outbox go.
+  Future<void> release(String uid, String runner);
+
   /// Everything of [uid] on this phone gone.
   Future<void> clear(String uid);
 }

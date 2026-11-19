@@ -1,6 +1,6 @@
 name: flutter_chat
 description: "Chat logic for any app and any server: the inbox, chats, sending with an outbox, members, blocks and reports, behind Messaging.i. No screens: each app draws its own."
-version: 0.1.0
+version: 0.2.0
 publish_to: 'none'
 
 environment:

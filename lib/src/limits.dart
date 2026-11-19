@@ -9,6 +9,7 @@ class ChatLimits {
     this.members = 30,
     this.blocks = 30,
     this.open = 20,
+    this.uploads = 1,
     this.title = 100,
     this.reasons = 10,
     this.note = 1000,
@@ -31,6 +32,9 @@ class ChatLimits {
   final int inbox;
   final int members;
   final int blocks;
+
+  /// Files of one message going up at once.
+  final int uploads;
 
   /// Chats kept in memory once closed (the least used goes first).
   final int open;
