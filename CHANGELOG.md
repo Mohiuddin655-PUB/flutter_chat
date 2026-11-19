@@ -1,3 +1,14 @@
+## 1.0.0
+
+- Pins: chat.pin, unpin and pinned (PinMessage, shown to every member).
+- Forwards: chat.forward(id, to), marked Message.forwarded; files already up copied on the server (ChatFiles.copy).
+- Disappearing messages: send(…, expires:), Message.expiresAt; gone from the view and the phone at their time.
+- ChatFile.width, height and blurhash, so a picture's place and blur show before it loads.
+- Server search: ChatRemote.search and Messaging.i.search(…, server: true) (unsupported where the server can't).
+- Contracts: forward marks and expiry kept by the server, search, and file copies.
+- An example app (example/main.dart) on the in-memory defaults.
+- Large files split into parts; the API is unchanged.
+
 ## 0.9.0
 
 - Messaging.init (static): the one setup call, made once by the app (was Messaging.i.init).

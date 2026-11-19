@@ -15,6 +15,17 @@ abstract interface class ChatFiles {
     void Function(double done)? progress,
   });
 
+  /// [file] (already up, in another chat) copied as file [n] of [messageId] in [threadId], for its [members]: a
+  /// forward. Gives the copy with its own [ChatFile.remote].
+  Future<ChatResult<ChatFile>> copy(
+    ChatFile file, {
+    required String threadId,
+    required String messageId,
+    required int n,
+    required String sender,
+    required List<String> members,
+  });
+
   /// A link the app can show [file] from.
   Future<ChatResult<String>> link(ChatFile file);
 

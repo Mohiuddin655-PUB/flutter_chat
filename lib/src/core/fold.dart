@@ -1,7 +1,7 @@
 import '../models/message.dart';
 import '../models/message_content.dart';
 
-/// [raw] messages and their events (edits, unsends, reactions), oldest first, as a chat shows them: each event
+/// [raw] messages and their events (edits, unsends, reactions, pins), oldest first, as a chat shows them: each event
 /// applied to its message, in seq order (ones still going last, by when they were written). Only a message's sender
 /// edits or unsends it; an unsent one is edited no more. An event whose message isn't here yet waits in [raw] and
 /// applies once it is.
@@ -20,6 +20,7 @@ List<Message> fold(Iterable<Message> raw) {
       EditMessage(content: final edited) when m.from == target.from && !target.unsent => target.copyWith(content: edited, editedAt: m.at),
       UnsendMessage() when m.from == target.from => target.copyWith(unsent: true),
       ReactionMessage(:final emoji, :final add) => target.copyWith(reactions: _react(target.reactions, emoji, m.from, add)),
+      PinMessage(:final pin) when !target.unsent => target.copyWith(pinned: pin),
       _ => target,
     };
   }

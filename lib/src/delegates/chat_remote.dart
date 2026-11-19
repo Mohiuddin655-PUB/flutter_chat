@@ -76,6 +76,10 @@ abstract interface class ChatRemote {
   /// Closed for every member by [by]: nothing can be written in it again.
   Future<ChatResult<void>> close(String threadId, String by);
 
+  /// The messages in [uid]'s chats (in [threadId] only when given) whose words hold [text], newest first, at most
+  /// [limit]; [ChatFailure.unsupported] where the server can't search (or its messages are sealed).
+  Future<ChatResult<List<Message>>> search(String uid, String text, {String? threadId, required int limit});
+
   /// Every thread of [uid] gone as the server allows (their account is going).
   Future<ChatResult<void>> wipe(String uid);
 }

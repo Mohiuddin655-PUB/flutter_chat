@@ -12,9 +12,12 @@ import '../models/inbox_entry.dart';
 import '../models/message.dart';
 import 'memory_live.dart';
 
+part 'memory_remote_live.dart';
+part 'memory_remote_search.dart';
+
 /// A whole server in memory: the default [ChatRemote], and the one the package's tests run against. Set [reachable]
 /// to false to act offline.
-class MemoryRemote implements ChatRemote {
+class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
   MemoryRemote({this.previewLength = 80});
 
   /// Characters of a message kept in its rows.
@@ -22,18 +25,20 @@ class MemoryRemote implements ChatRemote {
 
   bool reachable = true;
 
+  @override
   final _threads = <String, ChatThread>{};
   final _pairs = <String, String>{};
   final _members = <String, Map<String, ChatMember>>{};
+  @override
   final _messages = <String, List<Message>>{};
   final _rows = <String, Map<String, InboxEntry>>{};
   final _inboxes = <String, StreamController<void>>{};
   final _feeds = <String, StreamController<Message>>{};
-  final _live = MemoryLive();
 
-  /// Each user's devices and their push tokens (for tests to look at).
-  final devices = <String, Map<String, String>>{};
+  @override
+  bool _member(String threadId, String uid) => _threads[threadId]?.members.contains(uid) ?? false;
 
+  @override
   ChatResult<T>? _offline<T>() => reachable ? null : const ChatFailed(ChatFailure.unreachable);
 
   List<InboxEntry> _sorted(String uid) {
@@ -253,46 +258,6 @@ class MemoryRemote implements ChatRemote {
         _told(id);
       }
     }
-    return const ChatOk(null);
-  }
-
-  @override
-  Future<ChatResult<void>> deliver(String uid, String threadId, int seq) async {
-    if (_offline<void>() case final failed?) return failed;
-    if (!(_threads[threadId]?.members.contains(uid) ?? false)) return const ChatFailed(ChatFailure.refused);
-    _live.receipt(threadId, uid, delivered: seq);
-    return const ChatOk(null);
-  }
-
-  @override
-  Stream<Map<String, ChatReceipt>> watchReceipts(String threadId) => _live.watch(() => _live.receiptsOf(threadId));
-
-  @override
-  Future<ChatResult<void>> typing(String uid, String threadId, {required bool on}) async {
-    if (_offline<void>() case final failed?) return failed;
-    if (!(_threads[threadId]?.members.contains(uid) ?? false)) return const ChatFailed(ChatFailure.refused);
-    _live.typing(threadId, uid, on);
-    return const ChatOk(null);
-  }
-
-  @override
-  Stream<Set<String>> watchTyping(String threadId) => _live.watch(() => _live.typingIn(threadId));
-
-  @override
-  Future<ChatResult<void>> presence(String uid, {required bool online}) async {
-    if (_offline<void>() case final failed?) return failed;
-    _live.presence(uid, online);
-    return const ChatOk(null);
-  }
-
-  @override
-  Stream<Map<String, ChatPresence>> watchPresence(List<String> ids) => _live.watch(() => _live.presenceOf(ids));
-
-  @override
-  Future<ChatResult<void>> device(String uid, String deviceId, String? token) async {
-    if (_offline<void>() case final failed?) return failed;
-    if (!ChatIds.valid(uid) || deviceId.isEmpty) return const ChatFailed(ChatFailure.invalid);
-    token == null ? devices[uid]?.remove(deviceId) : (devices[uid] ??= {})[deviceId] = token;
     return const ChatOk(null);
   }
 

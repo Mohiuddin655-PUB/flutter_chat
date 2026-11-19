@@ -24,10 +24,13 @@ import 'models/message_content.dart';
 import 'models/outbox_item.dart';
 import 'models/send_result.dart';
 
+part 'chat_actions.dart';
+part 'chat_members.dart';
+
 /// One chat, made by [Messaging]'s open or start: its messages (what this phone kept at once, then only what it
 /// hasn't got, by seq, then each new one alone), sending, its members, and leaving or ending it.
 class Chat {
-  Chat(this._s, this._outbox, ChatThread thread, {required this.onReport}) : _info = ValueNotifier(thread) {
+  Chat(this._s, this._outbox, ChatThread thread, {required this.onReport, required this.onFind}) : _info = ValueNotifier(thread) {
     _live = ChatLive(_s, thread.id, () => _remote);
   }
 
@@ -41,6 +44,9 @@ class Chat {
 
   /// Sends reports through [Messaging.report].
   final Future<List<ChatResult<void>>> Function(List<ChatReportBase> reports) onReport;
+
+  /// Another of the user's chats, for a forward (Messaging finds it without opening it).
+  final Future<ChatResult<Chat>> Function(String threadId) onFind;
 
   /// Whether the user muted this chat (Messaging asks the inbox).
   bool Function() muted = () => false;
@@ -82,6 +88,7 @@ class Chat {
   StreamSubscription<Message>? _watch;
   final _subs = <StreamSubscription<Object?>>[];
   Timer? _again;
+  Timer? _expiry;
 
   /// Shows what this phone kept, then catches up and listens (Messaging calls it when the chat is opened).
   Future<void> resume(InboxEntry? row) async {
@@ -107,6 +114,7 @@ class Chat {
     _top = false;
     _live.stop();
     _again?.cancel();
+    _expiry?.cancel();
     unawaited(_watch?.cancel());
     _watch = null;
     for (final sub in _subs) {
@@ -198,11 +206,16 @@ class Chat {
     }
   }
 
-  void _show() => _messages.value = fold([
-    ..._kept.values,
-    for (final item in _outbox.items.value)
-      if (item.message.threadId == id && !_kept.containsKey(item.id)) item.message,
-  ]);
+  void _show() {
+    final now = DateTime.now();
+    final all = fold([
+      ..._kept.values,
+      for (final item in _outbox.items.value)
+        if (item.message.threadId == id && !_kept.containsKey(item.id)) item.message,
+    ]);
+    _messages.value = [for (final m in all) if (!m.expired(now)) m];
+    _expire(all, now);
+  }
 
   Future<void> _markRead() async {
     final last = _synced;
@@ -235,12 +248,16 @@ class Chat {
     return false;
   }
 
-  /// [content] sent (quoting [replyTo], in [root]'s reply thread): shown at once as sending, then as the outbox gets on.
-  Future<SendResult> send(MessageContent content, {String? replyTo, String? root}) async {
+  /// [content] sent (quoting [replyTo], in [root]'s reply thread; gone for everyone [expires] after it is sent, when
+  /// given): shown at once as sending, then as the outbox gets on.
+  Future<SendResult> send(MessageContent content, {String? replyTo, String? root, Duration? expires}) =>
+      _post(content, replyTo: replyTo, root: root, expires: expires);
+
+  Future<SendResult> _post(MessageContent content, {String? replyTo, String? root, Duration? expires, bool forwarded = false}) async {
     final thread = _info.value;
     if (thread.closed) return const SendInvalid(ChatFailure.closed);
     if (!thread.members.contains(_s.uid)) return const SendInvalid(ChatFailure.refused);
-    if (!content.fits(_s.config.limits) || (replyTo != null && !ChatIds.valid(replyTo)) || (root != null && !ChatIds.valid(root))) {
+    if (!content.fits(_s.config.limits) || (expires != null && expires <= Duration.zero) || (replyTo != null && !ChatIds.valid(replyTo)) || (root != null && !ChatIds.valid(root))) {
       return const SendInvalid(ChatFailure.invalid);
     }
     final checked = await _s.beforeSend(id, content);
@@ -249,13 +266,16 @@ class Chat {
     final kept = <ChatFile>[];
     for (final f in checked.files) {
       final local = f.local;
-      kept.add(local == null ? f : ChatFile(local: await _s.config.local.keepFile(_s.uid, local), remote: f.remote, size: f.size, type: f.type));
+      kept.add(local == null ? f : f.at(await _s.config.local.keepFile(_s.uid, local)));
     }
+    final now = DateTime.now();
     final message = Message(
       id: ChatIds.next(),
       threadId: id,
       from: _s.uid,
-      at: DateTime.now(),
+      at: now,
+      forwarded: forwarded,
+      expiresAt: expires == null ? null : now.add(expires),
       content: kept.isEmpty ? checked : checked.withFiles(kept),
       replyTo: replyTo,
       root: root,
@@ -264,89 +284,9 @@ class Chat {
     return _outbox.add(OutboxItem(message: message, members: thread.members));
   }
 
-  /// The user's own [messageId] now says [content] (not one unsent).
-  Future<SendResult> edit(String messageId, MessageContent content) {
-    final m = _shown(messageId);
-    if (m == null || m.from != _s.uid || m.unsent) return Future.value(const SendInvalid(ChatFailure.refused));
-    return send(EditMessage(messageId, content));
-  }
-
-  /// The user's own [messageId] taken back: everyone sees it was unsent.
-  Future<SendResult> unsend(String messageId) {
-    final m = _shown(messageId);
-    if (m == null || m.from != _s.uid || m.unsent) return Future.value(const SendInvalid(ChatFailure.refused));
-    return send(UnsendMessage(messageId));
-  }
-
-  /// The user's [emoji] put on [messageId], or taken off it.
-  Future<SendResult> react(String messageId, String emoji) => _react(messageId, emoji, true);
-  Future<SendResult> unreact(String messageId, String emoji) => _react(messageId, emoji, false);
-
-  Future<SendResult> _react(String messageId, String emoji, bool add) {
-    final m = _shown(messageId);
-    if (m == null || m.unsent || (m.reactions[emoji]?.contains(_s.uid) ?? false) == add) return Future.value(const SendInvalid(ChatFailure.invalid));
-    return send(ReactionMessage(messageId, emoji, add: add));
-  }
-
-  Message? _shown(String messageId) => _messages.value.where((m) => m.id == messageId).firstOrNull;
-
   /// A failed message sent again, with the same id.
   Future<SendResult> retry(String messageId) => _outbox.retry(messageId);
 
   /// A message still going (or failed) dropped, its uploads stopped.
   Future<void> cancel(String messageId) => _outbox.cancel(messageId);
-
-  /// Its members, [ChatLimits.members] at a time.
-  Future<ChatResult<ChatPage<ChatMember>>> members({String? after}) =>
-      guard(_s.config, 'chat members', () => _remote.members(id, after: after, limit: _s.config.limits.members));
-
-  /// [ids] added to the group (by its owner or an admin).
-  Future<ChatResult<void>> add(List<String> ids) async {
-    if (ids.isEmpty || ids.any((i) => !ChatIds.valid(i))) return const ChatFailed(ChatFailure.invalid);
-    final done = await guard<void>(_s.config, 'chat add', () => _remote.add(id, _s.uid, ids));
-    if (done.ok) _info.value = _info.value.copyWith(members: ({..._info.value.members, ...ids}.toList()..sort()));
-    return done;
-  }
-
-  /// [member] taken out of the group (by its owner or an admin).
-  Future<ChatResult<void>> kick(String member) async {
-    final done = await guard<void>(_s.config, 'chat kick', () => _remote.remove(id, _s.uid, member));
-    if (done.ok) _info.value = _info.value.copyWith(members: [..._info.value.members.where((m) => m != member)]);
-    return done;
-  }
-
-  /// The user leaves: a thread ends; a group ends when they own it or are its last member.
-  Future<ChatResult<void>> leave() async {
-    final thread = _info.value;
-    final last = thread.owner == _s.uid || thread.members.length <= 1;
-    if (thread.kind == ChatKind.thread || last) {
-      final ended = await end();
-      if (thread.kind == ChatKind.thread || !ended.ok) return ended;
-    }
-    final done = await guard<void>(_s.config, 'chat leave', () => _remote.remove(id, _s.uid, _s.uid));
-    if (done.ok) {
-      // Not in it any more: nothing of it stays on this phone.
-      await quietly(_s.config, 'chat forget', () => _s.config.local.forget(_s.uid, id));
-      _s.emit(ChatEvent(ChatEventKind.left, threadId: id));
-    }
-    return done;
-  }
-
-  /// Closed for everyone: nobody can write in it again.
-  Future<ChatResult<void>> end() async {
-    final done = await guard<void>(_s.config, 'chat end', () => _remote.close(id, _s.uid));
-    if (done.ok) {
-      _info.value = _info.value.copyWith(closed: true);
-      _s.emit(ChatEvent(ChatEventKind.ended, threadId: id));
-    }
-    return done;
-  }
-
-  /// This chat reported, or one of its messages when [message] is given.
-  Future<ChatResult<void>> report(List<String> reasons, {String? message, String note = ''}) async {
-    final report = message == null
-        ? ChatReport(threadId: id, reasons: reasons, note: note)
-        : MessageReport(threadId: id, messageId: message, reasons: reasons, note: note);
-    return (await onReport([report])).single;
-  }
 }

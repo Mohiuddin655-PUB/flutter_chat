@@ -157,15 +157,14 @@ class Outbox {
       final batch = waiting.skip(start).take(_s.config.limits.uploads).toList();
       final puts = await Future.wait([
         for (final n in batch)
-          guard<ChatFile>(_s.config, 'outbox upload', () => _s.config.files.put(
-            files[n],
-            threadId: current.message.threadId,
-            messageId: current.id,
-            n: n,
-            sender: _s.uid,
-            members: current.members,
-            progress: (part) => moved(n, part),
-          )),
+          guard<ChatFile>(_s.config, 'outbox upload', () {
+            final file = files[n], threadId = current.message.threadId;
+            // Up already in another chat (a forward): copied on the server, not sent up again.
+            if (file.local == null && file.remote != null) {
+              return _s.config.files.copy(file, threadId: threadId, messageId: current.id, n: n, sender: _s.uid, members: current.members);
+            }
+            return _s.config.files.put(file, threadId: threadId, messageId: current.id, n: n, sender: _s.uid, members: current.members, progress: (part) => moved(n, part));
+          }),
       ]);
       for (final (i, put) in puts.indexed) {
         if (put case ChatFailed(:final failure)) return _failed(current, failure);

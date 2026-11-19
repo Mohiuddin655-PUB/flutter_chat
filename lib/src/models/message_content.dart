@@ -2,6 +2,8 @@ import '../ids.dart';
 import '../limits.dart';
 import 'chat_file.dart';
 
+part 'message_events.dart';
+
 /// What a message says: [TextMessage], [ImageMessage], [AudioMessage], [VideoMessage], [LinkMessage] or
 /// [CustomMessage]. A chat's send takes one; the package adds who, when and its id.
 sealed class MessageContent {
@@ -49,6 +51,7 @@ sealed class MessageContent {
       EditMessage.name => EditMessage._parse(value, limits),
       UnsendMessage.name => UnsendMessage._parse(value),
       ReactionMessage.name => ReactionMessage._parse(value),
+      PinMessage.name => PinMessage._parse(value),
       SealedMessage.name => SealedMessage._parse(value),
       _ => null,
     };
@@ -224,101 +227,4 @@ final class CustomMessage extends MessageContent {
     Map() => v.keys.every((k) => k is String) && v.values.every(_plain),
     _ => false,
   };
-}
-
-/// [target]'s new content (only its sender edits it; an event's own content can't be one).
-final class EditMessage extends MessageContent {
-  const EditMessage(this.target, this.content);
-
-  static const name = 'edit';
-  @override
-  final String target;
-  final MessageContent content;
-
-  @override
-  String get kind => name;
-  @override
-  bool get silent => true;
-  @override
-  bool fits(ChatLimits limits) => ChatIds.valid(target) && !content.silent && content.fits(limits);
-  @override
-  Map<String, Object?> toJson({bool local = false}) => {'kind': name, 'target': target, 'content': content.toJson(local: local)};
-
-  static EditMessage? _parse(Map value, ChatLimits limits) {
-    final target = value['target'], content = MessageContent.parse(value['content'], limits);
-    return target is String && content != null ? EditMessage(target, content) : null;
-  }
-}
-
-/// [target] taken back by its sender: everyone sees it was unsent, not what it said.
-final class UnsendMessage extends MessageContent {
-  const UnsendMessage(this.target);
-
-  static const name = 'unsend';
-  @override
-  final String target;
-
-  @override
-  String get kind => name;
-  @override
-  bool get silent => true;
-  @override
-  bool fits(ChatLimits limits) => ChatIds.valid(target);
-  @override
-  Map<String, Object?> toJson({bool local = false}) => {'kind': name, 'target': target};
-
-  static UnsendMessage? _parse(Map value) => value['target'] is String ? UnsendMessage(value['target'] as String) : null;
-}
-
-/// The sender's [emoji] on [target], put on or ([add] false) taken off.
-final class ReactionMessage extends MessageContent {
-  const ReactionMessage(this.target, this.emoji, {this.add = true});
-
-  static const name = 'reaction';
-  @override
-  final String target;
-  final String emoji;
-  final bool add;
-
-  @override
-  String get kind => name;
-  @override
-  bool get silent => true;
-  @override
-  bool fits(ChatLimits limits) => ChatIds.valid(target) && emoji.isNotEmpty && emoji.length <= 16;
-  @override
-  Map<String, Object?> toJson({bool local = false}) => {'kind': name, 'target': target, 'emoji': emoji, if (!add) 'add': false};
-
-  static ReactionMessage? _parse(Map value) {
-    final target = value['target'], emoji = value['emoji'], add = value['add'] ?? true;
-    return target is String && emoji is String && add is bool ? ReactionMessage(target, emoji, add: add) : null;
-  }
-}
-
-/// Words the server can't read (end-to-end encryption): what [ChatCipher] made of a message for its members. Only
-/// [silent] (an event's mark) stays readable, so the server keeps rows and unread right. Shown as it is when it
-/// can't be opened.
-final class SealedMessage extends MessageContent {
-  const SealedMessage(this.scheme, this.data, {this.quiet = false});
-
-  static const name = 'sealed';
-
-  /// The cipher's own name and version, and what it made.
-  final String scheme;
-  final String data;
-  final bool quiet;
-
-  @override
-  String get kind => name;
-  @override
-  bool get silent => quiet;
-  @override
-  bool fits(ChatLimits limits) => scheme.isNotEmpty && data.isNotEmpty && data.length <= limits.sealed;
-  @override
-  Map<String, Object?> toJson({bool local = false}) => {'kind': name, 'scheme': scheme, 'data': data, if (quiet) 'silent': true};
-
-  static SealedMessage? _parse(Map value) {
-    final scheme = value['scheme'], data = value['data'], quiet = value['silent'] ?? false;
-    return scheme is String && data is String && quiet is bool ? SealedMessage(scheme, data, quiet: quiet) : null;
-  }
 }

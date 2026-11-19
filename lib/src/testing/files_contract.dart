@@ -69,6 +69,14 @@ void testChatFiles(String name, FutureOr<FilesContract> Function() make) {
       expect((await c.filesOf(c.members[0]).link(second)).failure, ChatFailure.notFound);
     });
 
+    test('a forward copies a file up already, for the other chat\'s members', () async {
+      final up = await put();
+      final copy = await c.filesOf(c.members[0]).copy(up, threadId: c.threadId, messageId: ChatIds.next(), n: 0, sender: c.members[0], members: c.members);
+      expect(copy.ok, isTrue, reason: 'copy failed: ${copy.failure}');
+      expect(copy.value!.remote, isNot(up.remote));
+      expect((await c.filesOf(c.members[1]).link(copy.value!)).ok, isTrue);
+    });
+
     test('wipe leaves none of the chat\'s files', () async {
       final up = await put();
       expect((await c.filesOf(c.members[0]).wipe(c.threadId)).ok, isTrue);

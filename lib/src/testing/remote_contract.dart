@@ -249,6 +249,28 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
       expect((await r(a).device(a, 'phone-1', null)).ok, isTrue);
     });
 
+    test('a forward\'s mark and a disappearing message\'s time come back as sent', () async {
+      final t = await pair();
+      final expires = DateTime.fromMillisecondsSinceEpoch(DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch);
+      final m = Message(id: ChatIds.next(), threadId: t.id, from: a, at: DateTime.now(), content: const TextMessage('soon gone'), forwarded: true, expiresAt: expires);
+      expect((await r(a).send(m, t.members)).ok, isTrue);
+      final back = (await r(b).since(t.id, 0, limit: 10)).value!.items.single;
+      expect(back.forwarded, isTrue);
+      expect(back.expiresAt, expires);
+    });
+
+    test('search finds the members\' words, newest first, nobody else\'s (or is unsupported)', () async {
+      final t = await pair();
+      await r(a).send(text(t.id, a, 'Hello there'), t.members);
+      await r(b).send(text(t.id, b, 'hello back'), t.members);
+      await r(a).send(text(t.id, a, 'bye'), t.members);
+      final found = await r(a).search(a, 'HELLO', limit: 10);
+      if (found.failure == ChatFailure.unsupported) return;
+      expect([for (final m in found.value!) (m.content as TextMessage).text], ['hello back', 'Hello there']);
+      expect((await r(a).search(a, 'hello', threadId: t.id, limit: 1)).value, hasLength(1));
+      expect((await r(c).search(c, 'hello', limit: 10)).value, isEmpty);
+    });
+
     test('wipe takes a user\'s threads away', () async {
       final t = await pair();
       await r(a).send(text(t.id, a, 'bye'), t.members);

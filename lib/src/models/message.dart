@@ -18,8 +18,11 @@ class Message {
     this.replyTo,
     this.root,
     this.status = MessageStatus.sent,
+    this.forwarded = false,
+    this.expiresAt,
     this.editedAt,
     this.unsent = false,
+    this.pinned = false,
     this.reactions = const {},
   });
 
@@ -35,11 +38,21 @@ class Message {
   final String? root;
   final MessageStatus status;
 
+  /// Sent on from another chat.
+  final bool forwarded;
+
+  /// When it disappears for everyone (a disappearing message), or never when null.
+  final DateTime? expiresAt;
+
   /// As a chat shows it, after its events: when it was last edited, whether it was unsent, and its reactions (each
   /// emoji's people). Never kept: a chat works them out from the events.
   final DateTime? editedAt;
   final bool unsent;
+  final bool pinned;
   final Map<String, Set<String>> reactions;
+
+  /// Gone (a disappearing message past its time).
+  bool expired(DateTime now) => expiresAt != null && !expiresAt!.isAfter(now);
 
   Message copyWith({
     int? seq,
@@ -48,6 +61,7 @@ class Message {
     DateTime? at,
     DateTime? editedAt,
     bool? unsent,
+    bool? pinned,
     Map<String, Set<String>>? reactions,
   }) => Message(
     id: id,
@@ -59,8 +73,11 @@ class Message {
     replyTo: replyTo,
     root: root,
     status: status ?? this.status,
+    forwarded: forwarded,
+    expiresAt: expiresAt,
     editedAt: editedAt ?? this.editedAt,
     unsent: unsent ?? this.unsent,
+    pinned: pinned ?? this.pinned,
     reactions: reactions ?? this.reactions,
   );
 
@@ -72,6 +89,8 @@ class Message {
     'seq': seq,
     'reply': ?replyTo,
     'root': ?root,
+    if (forwarded) 'fwd': true,
+    'expires': ?expiresAt?.millisecondsSinceEpoch,
     'content': content.toJson(local: local),
   };
 
@@ -80,6 +99,8 @@ class Message {
   static Message? parse(Object? value, {required String threadId, required Iterable<String> members, required ChatLimits limits, bool local = false}) {
     if (value is! Map) return null;
     final id = value['id'], from = value['from'], at = value['at'], seq = value['seq'] ?? 0, reply = value['reply'], root = value['root'];
+    final forwarded = value['fwd'] ?? false, expires = value['expires'];
+    if (forwarded is! bool || (expires != null && expires is! int)) return null;
     if (!ChatIds.valid(id) || from is! String || !members.contains(from) || at is! int || seq is! int || seq < 0) return null;
     if ((reply != null && !ChatIds.valid(reply)) || (root != null && !ChatIds.valid(root))) return null;
     final content = MessageContent.parse(value['content'], limits, local: local);
@@ -93,6 +114,8 @@ class Message {
       seq: seq,
       replyTo: reply as String?,
       root: root as String?,
+      forwarded: forwarded,
+      expiresAt: expires == null ? null : DateTime.fromMillisecondsSinceEpoch(expires as int),
     );
   }
 }

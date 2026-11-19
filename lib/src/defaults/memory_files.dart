@@ -24,6 +24,22 @@ class MemoryFiles implements ChatFiles {
   }
 
   @override
+  Future<ChatResult<ChatFile>> copy(
+    ChatFile file, {
+    required String threadId,
+    required String messageId,
+    required int n,
+    required String sender,
+    required List<String> members,
+  }) async {
+    final from = _kept[file.remote];
+    if (from == null) return const ChatFailed(ChatFailure.notFound);
+    final path = 'memory/$threadId/$messageId/$n';
+    _kept[path] = from;
+    return ChatOk(file.up(path));
+  }
+
+  @override
   Future<ChatResult<String>> link(ChatFile file) async {
     final remote = file.remote;
     if (remote == null) return file.local == null ? const ChatFailed(ChatFailure.notFound) : ChatOk(file.local!);
