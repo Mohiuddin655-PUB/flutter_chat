@@ -1,4 +1,5 @@
 import '../ids.dart';
+import 'chat_person.dart';
 import 'inbox_entry.dart';
 import 'message.dart';
 
@@ -26,10 +27,13 @@ class ChatPush {
 /// What a push came to: the message (now on the phone), its inbox row, and whether to show a notification (not the
 /// chat the user is looking at, not muted, not the user's own, not an event) and whether it names the user.
 class ChatNotice {
-  const ChatNotice({required this.message, required this.show, required this.mentioned, this.row});
+  const ChatNotice({required this.message, required this.show, required this.mentioned, this.row, this.person});
 
   final Message message;
   final InboxEntry? row;
   final bool show;
   final bool mentioned;
+
+  /// Who sent it, as the app's ChatPeople tells.
+  final ChatPerson? person;
 }

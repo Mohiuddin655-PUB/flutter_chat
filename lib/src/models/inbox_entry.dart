@@ -1,4 +1,5 @@
 import '../ids.dart';
+import 'chat_person.dart';
 import 'chat_thread.dart';
 
 /// One row of a user's inbox: the chat, who it is with ([partner], a thread's) or its [title] (a group's), its last
@@ -18,6 +19,7 @@ class InboxEntry {
     this.preview = '',
     this.unread = 0,
     this.closed = false,
+    this.person,
   });
 
   final String threadId;
@@ -33,10 +35,13 @@ class InboxEntry {
   final int unread;
   final bool closed;
 
+  /// Its partner as the app's ChatPeople tells (never kept: the inbox adds it).
+  final ChatPerson? person;
+
   /// The user's last message has been seen by the others.
   bool seenBy(String me) => from == me && seenSeq >= seq && seq > 0;
 
-  InboxEntry copyWith({int? unread, int? readSeq, int? seenSeq, bool? closed}) => InboxEntry(
+  InboxEntry copyWith({int? unread, int? readSeq, int? seenSeq, bool? closed, ChatPerson? person}) => InboxEntry(
     threadId: threadId,
     kind: kind,
     at: at,
@@ -49,6 +54,7 @@ class InboxEntry {
     preview: preview,
     unread: unread ?? this.unread,
     closed: closed ?? this.closed,
+    person: person ?? this.person,
   );
 
   Map<String, Object?> toJson() => {

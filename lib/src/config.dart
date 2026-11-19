@@ -11,8 +11,10 @@ import 'delegates/chat_files.dart';
 import 'delegates/chat_local.dart';
 import 'delegates/chat_middleware.dart';
 import 'delegates/chat_notifier.dart';
+import 'delegates/chat_people.dart';
 import 'delegates/chat_remote.dart';
 import 'delegates/chat_reports.dart';
+import 'delegates/chat_user.dart';
 import 'limits.dart';
 
 /// Everything the package works with, given once to [Messaging.init]; a delegate not given is the in-memory default.
@@ -29,6 +31,8 @@ class MessagingConfig {
     this.limits = const ChatLimits(),
     this.runner = 'app',
     this.cipher,
+    this.user,
+    this.people,
   }) : remote = remote ?? MemoryRemote(),
        files = files ?? MemoryFiles(),
        local = local ?? MemoryLocal(),
@@ -56,6 +60,12 @@ class MessagingConfig {
   final List<ChatExtension> extensions;
 
   final ChatLimits limits;
+
+  /// Who is signed in: given, the package logs them in and out itself (else the app calls login and logout).
+  final ChatUser? user;
+
+  /// Who people are: given, inbox rows and pushes carry them.
+  final ChatPeople? people;
 
   /// End-to-end encryption, when the app gives one.
   final ChatCipher? cipher;

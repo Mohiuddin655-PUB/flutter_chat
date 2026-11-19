@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'core/guard.dart';
 import 'core/session.dart';
 import 'delegates/chat_remote.dart';
+import 'models/chat_person.dart';
 import 'models/chat_thread.dart';
 import 'models/inbox_entry.dart';
 import 'models/inbox_marks.dart';
@@ -120,10 +121,11 @@ class Inbox {
     } catch (error, stack) {
       tell(s.config, error, stack, 'inbox blocks');
     }
+    await _knowPeople(s, partners);
     final marks = _marks.value, now = DateTime.now();
     final shown = [
       for (final r in all)
-        if (!marks.hidden.contains(r.threadId) && !(r.kind == ChatKind.thread && _blocked.contains(r.partner))) r,
+        if (!marks.hidden.contains(r.threadId) && !(r.kind == ChatKind.thread && _blocked.contains(r.partner))) r.copyWith(person: _people[r.partner]),
     ]..sort((a, b) {
       final pinned = (marks.pinned.contains(b.threadId) ? 1 : 0) - (marks.pinned.contains(a.threadId) ? 1 : 0);
       return pinned != 0 ? pinned : b.at.compareTo(a.at);
@@ -131,6 +133,23 @@ class Inbox {
     _chats.value = shown;
     _unread.value = shown.where((r) => (r.unread > 0 || marks.flagged.contains(r.threadId)) && !marks.isMuted(r.threadId, now)).length;
   }
+
+  /// Who the rows' partners are, as the app's ChatPeople told; each asked once until a refresh.
+  final _people = <String, ChatPerson>{};
+
+  Future<void> _knowPeople(ChatSession s, Set<String> ids) async {
+    final people = s.config.people;
+    final unknown = [for (final id in ids) if (!_people.containsKey(id)) id];
+    if (people == null || unknown.isEmpty) return;
+    try {
+      _people.addAll(await people.people(unknown));
+    } catch (error, stack) {
+      tell(s.config, error, stack, 'inbox people');
+    }
+  }
+
+  /// [id] as the app's ChatPeople told, when known.
+  ChatPerson? person(String id) => _people[id];
 
   /// The next older rows; false when there are no more.
   Future<bool> more() async {
@@ -143,6 +162,8 @@ class Inbox {
 
   /// Everything heard again (after being offline, or a pull to refresh).
   Future<void> refresh() async {
+    // People asked again (the app's own cache says what changed).
+    _people.clear();
     _listen();
     await _show();
   }
@@ -182,5 +203,6 @@ class Inbox {
     _chats.value = const [];
     _unread.value = 0;
     _marks.value = const InboxMarks();
+    _people.clear();
   }
 }

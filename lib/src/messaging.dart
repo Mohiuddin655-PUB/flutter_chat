@@ -65,6 +65,23 @@ class Messaging {
   void _mirror() {
     _waiting.value = _outbox?.items.value ?? const [];
     _uploads.value = _outbox?.progress.value ?? const {};
+    // The app's notice: the messages whose files are still going up.
+    final up = [for (final i in _waiting.value) if (i.waiting && i.up.length < i.message.content.files.length) i];
+    unawaited(quietly(_config, 'uploading', () => _config.notifier.uploading(up, _uploads.value)));
+  }
+
+  /// Until nothing waits to go (or [timeout]): a background job's run. True when nothing is left.
+  Future<bool> drain({Duration timeout = const Duration(minutes: 8)}) async {
+    bool empty() => !_waiting.value.any((i) => i.waiting);
+    if (empty()) return true;
+    final done = Completer<void>();
+    void check() {
+      if (empty() && !done.isCompleted) done.complete();
+    }
+    _waiting.addListener(check);
+    await done.future.timeout(timeout, onTimeout: () {});
+    _waiting.removeListener(check);
+    return empty();
   }
 
   void _follow(Outbox outbox) {
@@ -82,8 +99,19 @@ class Messaging {
   /// Sets the package up with [config]; once, before [login] (a second call signs out first).
   Future<void> init(MessagingConfig config) async {
     if (_session != null) await logout();
+    unawaited(_user?.cancel());
+    _user = null;
     _config = config;
+    // Given who is signed in, the package follows them itself.
+    final user = config.user;
+    if (user == null) return;
+    _user = user.changes.listen((id) => unawaited(_signed(id)));
+    await _signed(user.id);
   }
+
+  StreamSubscription<String?>? _user;
+
+  Future<void> _signed(String? id) => id == null || id.isEmpty ? logout() : login(id);
 
   /// [userId]'s inbox and outbox started; another user signed in before is signed out first.
   Future<ChatResult<void>> login(String userId) async {
@@ -164,7 +192,17 @@ class Messaging {
     final blocked = row?.partner != null && (await _config.blocks.among(s.uid, [row!.partner!])).isNotEmpty;
     final show = top?.id != p.threadId && message.from != s.uid && !message.content.silent && !blocked &&
         !_inbox.marks.value.isMuted(p.threadId, DateTime.now());
-    return ChatOk(ChatNotice(message: message, row: row, show: show, mentioned: mentioned));
+    var person = _inbox.person(message.from);
+    if (person == null && _config.people != null) {
+      try {
+        person = (await _config.people!.people([message.from]))[message.from];
+      } catch (error, stack) {
+        tell(_config, error, stack, 'push people');
+      }
+    }
+    final notice = ChatNotice(message: message, row: row, show: show, mentioned: mentioned, person: person);
+    if (show) await quietly(_config, 'push show', () => _config.notifier.show(notice));
+    return ChatOk(notice);
   }
 
   /// The user is here (the app came to the front): the others see them online.

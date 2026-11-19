@@ -1,3 +1,12 @@
+## 0.9.0
+
+- MessagingConfig.user (ChatUser): the package logs whoever is signed in in and out by itself.
+- MessagingConfig.people (ChatPeople): inbox rows (InboxEntry.person) and pushes (ChatNotice.person) carry who
+  people are; each asked once until a refresh.
+- ChatNotifier.uploading (the messages whose files go up, and how far) and ChatNotifier.show (a push the package
+  decided to show).
+- Messaging.i.drain: until nothing waits to go (a background job's run).
+
 ## 0.8.0
 
 - Messaging.i.create (a thread or group found or made, not opened) and Messaging.i.end (closed for everyone, not
