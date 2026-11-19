@@ -23,7 +23,8 @@ import 'models/message.dart';
 import 'models/outbox_item.dart';
 import 'models/message_content.dart';
 
-/// The one way in: the app calls [init] once, then [login]; the inbox and each chat are made by the package.
+/// The one way in: the app calls [Messaging.init] once (with a ChatUser, the package logs users in and out itself);
+/// the inbox and each chat are made by the package.
 class Messaging {
   Messaging._();
 
@@ -97,7 +98,9 @@ class Messaging {
   Stream<ChatEvent> get events => _events.stream;
 
   /// Sets the package up with [config]; once, before [login] (a second call signs out first).
-  Future<void> init(MessagingConfig config) async {
+  static Future<void> init(MessagingConfig config) => i._init(config);
+
+  Future<void> _init(MessagingConfig config) async {
     if (_session != null) await logout();
     unawaited(_user?.cancel());
     _user = null;

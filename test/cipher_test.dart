@@ -38,7 +38,7 @@ void main() {
     remote = MemoryRemote();
     final thread = (await remote.pair(me, you)).value!;
     cipher = ToyCipher({thread.id});
-    await Messaging.i.init(MessagingConfig(remote: remote, cipher: cipher));
+    await Messaging.init(MessagingConfig(remote: remote, cipher: cipher));
     await Messaging.i.login(me);
     chat = (await Messaging.i.open(thread.id)).value!;
   });

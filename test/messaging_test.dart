@@ -24,7 +24,7 @@ void main() {
     remote = MemoryRemote();
     blocks = MemoryBlocks();
     reports = MemoryReports();
-    await Messaging.i.init(MessagingConfig(remote: remote, blocks: blocks, reports: reports, middleware: [Mask()]));
+    await Messaging.init(MessagingConfig(remote: remote, blocks: blocks, reports: reports, middleware: [Mask()]));
     await Messaging.i.login(me);
   });
 
@@ -93,7 +93,7 @@ void main() {
   test('while another runner holds the outbox, a message waits for it', () async {
     final local = MemoryLocal();
     await local.lease(me, 'job', until: DateTime.now().add(const Duration(minutes: 1)));
-    await Messaging.i.init(MessagingConfig(remote: remote, local: local));
+    await Messaging.init(MessagingConfig(remote: remote, local: local));
     await Messaging.i.login(me);
     final chat = await thread();
     expect(await chat.send(const TextMessage('wait')), isA<SendQueued>());
@@ -104,7 +104,7 @@ void main() {
   });
 
   test('the files of a message go up, several at once', () async {
-    await Messaging.i.init(MessagingConfig(remote: remote, limits: const ChatLimits(uploads: 3)));
+    await Messaging.init(MessagingConfig(remote: remote, limits: const ChatLimits(uploads: 3)));
     await Messaging.i.login(me);
     final chat = await thread();
     final photos = [for (var n = 0; n < 5; n++) ChatFile(local: '/photo$n.jpg', size: 10, type: 'image/jpeg')];

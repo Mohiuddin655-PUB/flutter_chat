@@ -9,7 +9,7 @@ package's state (`ValueListenable`s). Every call returns a typed result and neve
 ```dart
 import 'package:flutter_chat/flutter_chat.dart';
 
-await Messaging.i.init(MessagingConfig(
+await Messaging.init(MessagingConfig(
   remote: myServer,          // your ChatRemote (Firebase, your own server…)
   files: myFiles,            // your ChatFiles
   local: myPhoneStore,       // a ChatLocal that lasts (the default keeps memory only)

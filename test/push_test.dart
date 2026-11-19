@@ -11,7 +11,7 @@ void main() {
 
   setUp(() async {
     remote = MemoryRemote();
-    await Messaging.i.init(MessagingConfig(remote: remote));
+    await Messaging.init(MessagingConfig(remote: remote));
     await Messaging.i.login(me);
     thread = (await remote.pair(you, me)).value!;
     await settle();

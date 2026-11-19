@@ -53,7 +53,7 @@ void main() {
     user = FakeUser()..now = me;
     people = FakePeople();
     notifier = FakeNotifier();
-    await Messaging.i.init(MessagingConfig(remote: remote, user: user, people: people, notifier: notifier));
+    await Messaging.init(MessagingConfig(remote: remote, user: user, people: people, notifier: notifier));
   });
 
   test('the package follows who is signed in by itself', () async {

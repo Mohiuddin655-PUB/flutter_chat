@@ -1,5 +1,7 @@
 ## 0.9.0
 
+- Messaging.init (static): the one setup call, made once by the app (was Messaging.i.init).
+
 - MessagingConfig.user (ChatUser): the package logs whoever is signed in in and out by itself.
 - MessagingConfig.people (ChatPeople): inbox rows (InboxEntry.person) and pushes (ChatNotice.person) carry who
   people are; each asked once until a refresh.
