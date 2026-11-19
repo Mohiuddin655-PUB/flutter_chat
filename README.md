@@ -10,8 +10,8 @@ package's state (`ValueListenable`s). Every call returns a typed result and neve
 import 'package:flutter_chat/flutter_chat.dart';
 
 await Messaging.i.init(MessagingConfig(
-  remote: myServer,          // a ChatRemote: flutter_chat_firebase, or your own
-  files: myFiles,            // a ChatFiles
+  remote: myServer,          // your ChatRemote (Firebase, your own server…)
+  files: myFiles,            // your ChatFiles
   local: myPhoneStore,       // a ChatLocal that lasts (the default keeps memory only)
   middleware: [MyChecks()],  // change or stop messages, read receipts, errors, events
 ));
@@ -31,11 +31,25 @@ await Messaging.i.logout();
 
 Messages are `TextMessage`, `ImageMessage`, `AudioMessage`, `VideoMessage`, `LinkMessage` and `CustomMessage`.
 
-## Servers
+## Your server, files and phone store
 
-The package speaks only the `ChatRemote` contract (messages ordered by a server-given `seq`, so a chat asks only for
-what it lacks). An adapter keeps it for one kind of server and proves it with `flutter_chat_testing`.
-`MemoryRemote` is a whole server in memory, for tests and trying it out.
+The package has no external dependency: your app builds each of them as a delegate (`ChatRemote`, `ChatFiles`,
+`ChatLocal`, `ChatNotifier`, `ChatBlocks`, `ChatReports`) on whatever it uses, and proves it with the contracts'
+reference tests:
+
+```dart
+import 'package:flutter_chat/testing.dart';
+
+void main() {
+  testChatRemote('MyServer', () async => ChatContract(users: ids, remoteOf: (user) => myRemoteFor(user)));
+  testChatFiles('MyFiles', () async => FilesContract(threadId: id, members: two, outsider: other, filesOf: myFilesFor, sample: aFile));
+  testChatLocal('MyStore', () => MyStore.empty());
+}
+```
+
+The remote contract orders messages by a server-given `seq` (a chat asks only for what it lacks) and keeps the
+same message once, even sent twice at once. `MemoryRemote`, `MemoryFiles` and `MemoryLocal` keep everything in
+memory, for tests and trying it out.
 
 ## Tests
 

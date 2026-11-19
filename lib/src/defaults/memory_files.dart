@@ -1,4 +1,5 @@
 import '../delegates/chat_files.dart';
+import '../models/chat_failure.dart';
 import '../models/chat_file.dart';
 import '../models/chat_result.dart';
 
@@ -23,7 +24,12 @@ class MemoryFiles implements ChatFiles {
   }
 
   @override
-  Future<ChatResult<String>> link(ChatFile file) async => ChatOk(_kept[file.remote]?.local ?? file.local ?? file.remote ?? '');
+  Future<ChatResult<String>> link(ChatFile file) async {
+    final remote = file.remote;
+    if (remote == null) return file.local == null ? const ChatFailed(ChatFailure.notFound) : ChatOk(file.local!);
+    final kept = _kept[remote];
+    return kept == null ? const ChatFailed(ChatFailure.notFound) : ChatOk(kept.local ?? remote);
+  }
 
   @override
   Future<ChatResult<void>> cancel(String threadId, String messageId) async {

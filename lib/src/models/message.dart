@@ -28,11 +28,11 @@ class Message {
   final String? replyTo;
   final MessageStatus status;
 
-  Message copyWith({int? seq, MessageStatus? status, MessageContent? content}) => Message(
+  Message copyWith({int? seq, MessageStatus? status, MessageContent? content, DateTime? at}) => Message(
     id: id,
     threadId: threadId,
     from: from,
-    at: at,
+    at: at ?? this.at,
     content: content ?? this.content,
     seq: seq ?? this.seq,
     replyTo: replyTo,

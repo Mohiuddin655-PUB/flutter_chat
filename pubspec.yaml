@@ -1,6 +1,6 @@
 name: flutter_chat
-description: "Chat logic for any app and any server: the inbox, chats, sending with an outbox, members, blocks and reports, behind Messaging.i. No screens: each app draws its own."
-version: 0.2.0
+description: "Chat logic for any app and any server: the inbox, chats, sending with an outbox, members, blocks and reports, behind Messaging.i. No screens and no external package: each app draws its own and gives its server, files and phone store as delegates."
+version: 0.3.0
 publish_to: 'none'
 
 environment:
@@ -11,10 +11,9 @@ resolution: workspace
 dependencies:
   flutter:
     sdk: flutter
-
-dev_dependencies:
+  # Only for testing.dart (the contracts' reference tests); Flutter's own, not an external package.
   flutter_test:
     sdk: flutter
-  flutter_chat_testing:
-    path: ../flutter_chat_testing
+
+dev_dependencies:
   flutter_lints: ^6.0.0

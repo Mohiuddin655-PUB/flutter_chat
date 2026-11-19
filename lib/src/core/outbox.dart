@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -32,6 +33,7 @@ class Outbox {
 
   /// Seconds before each try again while offline.
   static const _again = [2, 5, 15, 30, 60];
+  static final _jitter = Random();
 
   final _waiters = <String, Completer<SendResult>>{};
   Timer? _timer;
@@ -210,7 +212,9 @@ class Outbox {
     _timer?.cancel();
     final secs = _again[_misses.clamp(0, _again.length - 1)];
     _misses++;
-    _timer = Timer(Duration(seconds: secs), () => unawaited(_run()));
+    // Up to a fifth more or less, so phones that went offline together don't all come back at once.
+    final ms = (secs * 1000 * (0.8 + _jitter.nextDouble() * 0.4)).round();
+    _timer = Timer(Duration(milliseconds: ms), () => unawaited(_run()));
     unawaited(quietly(_s.config, 'outbox schedule', _s.config.notifier.schedule));
   }
 

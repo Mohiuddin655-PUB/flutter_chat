@@ -1,0 +1,78 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import '../delegates/chat_files.dart';
+import '../ids.dart';
+import '../models/chat_failure.dart';
+import '../models/chat_file.dart';
+
+/// Two members of a chat and someone outside it, each with their own [ChatFiles], and a file on this phone to send.
+class FilesContract {
+  const FilesContract({required this.threadId, required this.members, required this.outsider, required this.filesOf, required this.sample, this.secured = true});
+
+  /// A chat the members are in (the files' rules read it).
+  final String threadId;
+  final List<String> members;
+  final String outsider;
+  final ChatFiles Function(String user) filesOf;
+
+  /// A file on this phone (a small one).
+  final FutureOr<ChatFile> Function() sample;
+
+  /// Whether the server lets only the members read a file (false for one with no rules, as in memory).
+  final bool secured;
+}
+
+/// Every case of [ChatFiles]'s contract, against what [make] gives for each test.
+void testChatFiles(String name, FutureOr<FilesContract> Function() make) {
+  group('$name keeps the ChatFiles contract', () {
+    late FilesContract c;
+    setUp(() async => c = await make());
+
+    Future<ChatFile> put({String? messageId, int n = 0, void Function(double)? progress}) async {
+      final sent = await c.filesOf(c.members[0]).put(
+        await c.sample(),
+        threadId: c.threadId,
+        messageId: messageId ?? ChatIds.next(),
+        n: n,
+        sender: c.members[0],
+        members: c.members,
+        progress: progress,
+      );
+      expect(sent.ok, isTrue, reason: 'put failed: ${sent.failure}');
+      return sent.value!;
+    }
+
+    test('a file goes up, says how far, and both members get a link', () async {
+      final seen = <double>[];
+      final up = await put(progress: seen.add);
+      expect(up.remote, isNotNull);
+      expect(seen, isNotEmpty);
+      expect(seen.last, closeTo(1, 0.001));
+      for (final m in c.members) {
+        expect((await c.filesOf(m).link(up)).ok, isTrue);
+      }
+    });
+
+    test('someone outside the chat gets no link', () async {
+      if (!c.secured) return;
+      final up = await put();
+      expect((await c.filesOf(c.outsider).link(up)).ok, isFalse);
+    });
+
+    test('a cancelled message leaves none of its files', () async {
+      final id = ChatIds.next();
+      final first = await put(messageId: id), second = await put(messageId: id, n: 1);
+      expect((await c.filesOf(c.members[0]).cancel(c.threadId, id)).ok, isTrue);
+      expect((await c.filesOf(c.members[0]).link(first)).failure, ChatFailure.notFound);
+      expect((await c.filesOf(c.members[0]).link(second)).failure, ChatFailure.notFound);
+    });
+
+    test('wipe leaves none of the chat\'s files', () async {
+      final up = await put();
+      expect((await c.filesOf(c.members[0]).wipe(c.threadId)).ok, isTrue);
+      expect((await c.filesOf(c.members[0]).link(up)).failure, ChatFailure.notFound);
+    });
+  });
+}
