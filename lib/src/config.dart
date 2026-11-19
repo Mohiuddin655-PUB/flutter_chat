@@ -1,0 +1,64 @@
+import 'defaults/memory_blocks.dart';
+import 'defaults/memory_files.dart';
+import 'defaults/memory_local.dart';
+import 'defaults/memory_remote.dart';
+import 'defaults/memory_reports.dart';
+import 'defaults/silent_notifier.dart';
+import 'delegates/chat_blocks.dart';
+import 'delegates/chat_extension.dart';
+import 'delegates/chat_files.dart';
+import 'delegates/chat_local.dart';
+import 'delegates/chat_middleware.dart';
+import 'delegates/chat_notifier.dart';
+import 'delegates/chat_remote.dart';
+import 'delegates/chat_reports.dart';
+import 'limits.dart';
+
+/// Everything the package works with, given once to [Messaging.init]; a delegate not given is the in-memory default.
+class MessagingConfig {
+  MessagingConfig({
+    ChatRemote? remote,
+    ChatFiles? files,
+    ChatLocal? local,
+    ChatNotifier? notifier,
+    ChatBlocks? blocks,
+    ChatReports? reports,
+    this.middleware = const [],
+    this.extensions = const [],
+    this.limits = const ChatLimits(),
+  }) : remote = remote ?? MemoryRemote(),
+       files = files ?? MemoryFiles(),
+       local = local ?? MemoryLocal(),
+       notifier = notifier ?? const SilentNotifier(),
+       blocks = blocks ?? MemoryBlocks(),
+       reports = reports ?? MemoryReports();
+
+  /// The server (an adapter: Firebase, a socket server, the app's own).
+  final ChatRemote remote;
+
+  /// Where messages' files go.
+  final ChatFiles files;
+
+  /// What this phone keeps.
+  final ChatLocal local;
+
+  final ChatNotifier notifier;
+  final ChatBlocks blocks;
+  final ChatReports reports;
+
+  /// Steps every message and event passes, in this order.
+  final List<ChatMiddleware> middleware;
+
+  /// Chats that aren't on [remote] (an AI character's, a live chat's).
+  final List<ChatExtension> extensions;
+
+  final ChatLimits limits;
+
+  /// The server for [threadId]: an extension that owns it, else [remote].
+  ChatRemote remoteOf(String threadId) {
+    for (final e in extensions) {
+      if (e.owns(threadId)) return e.remote;
+    }
+    return remote;
+  }
+}

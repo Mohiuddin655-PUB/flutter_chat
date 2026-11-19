@@ -1,0 +1,57 @@
+import '../models/chat_member.dart';
+import '../models/chat_page.dart';
+import '../models/chat_result.dart';
+import '../models/chat_thread.dart';
+import '../models/inbox_entry.dart';
+import '../models/message.dart';
+
+/// The server, whatever it is (Firebase, a socket server over SQL or MongoDB, a team's own): every adapter keeps this
+/// contract. Messages are ordered by [Message.seq], which the server gives (1, 2, 3… per chat), so a chat asks only
+/// for what it hasn't got. Every answer is a [ChatResult]; a stream may end with an error, which the package takes
+/// as the server being unreachable and listens again later.
+abstract interface class ChatRemote {
+  /// [uid]'s inbox rows, newest first, [limit] at a time; [after] is the last page's [ChatPage.next].
+  Future<ChatResult<ChatPage<InboxEntry>>> inbox(String uid, {String? after, required int limit});
+
+  /// [uid]'s newest [limit] rows, each time one of them changes (all of them each time).
+  Stream<List<InboxEntry>> watchInbox(String uid, {required int limit});
+
+  Future<ChatResult<ChatThread>> thread(String id);
+
+  /// [me] and [other]'s one thread: found, or made with both rows; never a second one, whoever asks.
+  Future<ChatResult<ChatThread>> pair(String me, String other);
+
+  /// A new group of [owner] and [members], called [title], with every member's row.
+  Future<ChatResult<ChatThread>> group(String owner, List<String> members, {String title = ''});
+
+  /// A thread's members, [limit] at a time, the first who joined first.
+  Future<ChatResult<ChatPage<ChatMember>>> members(String threadId, {String? after, required int limit});
+
+  /// [ids] added to a group by [by] (its owner or an admin), each with their row.
+  Future<ChatResult<void>> add(String threadId, String by, List<String> ids);
+
+  /// [id] taken out of a group by [by] (themselves, the owner or an admin), with their row.
+  Future<ChatResult<void>> remove(String threadId, String by, String id);
+
+  /// The messages after [seq], oldest first, [limit] at most; [ChatPage.next] is set when more are left.
+  Future<ChatResult<ChatPage<Message>>> since(String threadId, int seq, {required int limit});
+
+  /// The messages before [seq], oldest first, [limit] at most; [ChatPage.next] is set when older ones are left.
+  Future<ChatResult<ChatPage<Message>>> before(String threadId, int seq, {required int limit});
+
+  /// Each new message after [after], alone, as it comes.
+  Stream<Message> watch(String threadId, {required int after});
+
+  /// [message] kept with the next seq, and every member's row told; the same id twice keeps it once (its first seq).
+  /// Gives the message with its seq.
+  Future<ChatResult<Message>> send(Message message, List<String> members);
+
+  /// [uid] has read up to [seq]: their unread is 0; with [receipts], the others see it as seen.
+  Future<ChatResult<void>> read(String uid, String threadId, int seq, {required bool receipts});
+
+  /// Closed for every member by [by]: nothing can be written in it again.
+  Future<ChatResult<void>> close(String threadId, String by);
+
+  /// Every thread of [uid] gone as the server allows (their account is going).
+  Future<ChatResult<void>> wipe(String uid);
+}

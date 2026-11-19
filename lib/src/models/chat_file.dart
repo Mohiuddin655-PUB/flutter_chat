@@ -1,0 +1,29 @@
+/// A file of a message: on this phone ([local]) until it is up, then on the server ([remote]).
+class ChatFile {
+  const ChatFile({this.local, this.remote, this.size = 0, this.type = ''});
+
+  /// Its path on this phone.
+  final String? local;
+
+  /// Where the server keeps it (a path or a link, as the adapter gives it).
+  final String? remote;
+
+  /// Its size in bytes, and its media type ("image/jpeg").
+  final int size;
+  final String type;
+
+  ChatFile up(String remote) => ChatFile(local: local, remote: remote, size: size, type: type);
+
+  /// As the server keeps it; with [local], as this phone keeps it too (its path on the phone).
+  Map<String, Object?> toJson({bool local = false}) => {'remote': ?remote, if (local) 'local': ?this.local, 'size': size, 'type': type};
+
+  /// [value] when it is a file the server keeps (a [remote] one); with [local], one still on this phone too.
+  static ChatFile? parse(Object? value, {bool local = false}) {
+    if (value is! Map) return null;
+    final remote = value['remote'], path = local ? value['local'] : null, size = value['size'] ?? 0, type = value['type'] ?? '';
+    if ((remote != null && remote is! String) || (path != null && path is! String) || size is! int || size < 0 || type is! String) return null;
+    final from = remote as String?, at = path as String?;
+    if ((from ?? '').isEmpty && (at ?? '').isEmpty) return null;
+    return ChatFile(local: at, remote: from, size: size, type: type);
+  }
+}

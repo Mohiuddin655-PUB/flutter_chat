@@ -1,0 +1,45 @@
+/// The package's limits; each one an app may change in its config.
+class ChatLimits {
+  const ChatLimits({
+    this.text = 4000,
+    this.files = 10,
+    this.page = 100,
+    this.recent = 50,
+    this.inbox = 30,
+    this.members = 30,
+    this.blocks = 30,
+    this.open = 20,
+    this.title = 100,
+    this.reasons = 10,
+    this.note = 1000,
+    this.timeout = const Duration(seconds: 10),
+  });
+
+  /// Characters in a message's text.
+  final int text;
+
+  /// Files in one message.
+  final int files;
+
+  /// Messages read from the server at a time.
+  final int page;
+
+  /// The newest messages a server keeps apart, so a chat catches up with no page read.
+  final int recent;
+
+  /// Inbox rows, members and blocked people read at a time.
+  final int inbox;
+  final int members;
+  final int blocks;
+
+  /// Chats kept in memory once closed (the least used goes first).
+  final int open;
+
+  /// Characters in a group's title, reasons in one report, and characters in a report's note.
+  final int title;
+  final int reasons;
+  final int note;
+
+  /// How long one call to a delegate may take.
+  final Duration timeout;
+}

@@ -1,0 +1,65 @@
+import '../delegates/chat_local.dart';
+import '../models/inbox_entry.dart';
+import '../models/inbox_marks.dart';
+import '../models/message.dart';
+import '../models/outbox_item.dart';
+
+/// The phone's copy in memory only (gone when the app is): the default [ChatLocal].
+class MemoryLocal implements ChatLocal {
+  final _inbox = <String, List<InboxEntry>>{};
+  final _messages = <String, Map<String, Map<String, Message>>>{};
+  final _synced = <String, Map<String, int>>{};
+  final _outbox = <String, List<OutboxItem>>{};
+  final _marks = <String, InboxMarks>{};
+
+  @override
+  Future<List<InboxEntry>> inbox(String uid) async => [...?_inbox[uid]];
+
+  @override
+  Future<void> saveInbox(String uid, List<InboxEntry> rows) async => _inbox[uid] = [...rows];
+
+  @override
+  Future<List<Message>> messages(String uid, String threadId, {int? before, required int limit}) async {
+    final all = [...?_messages[uid]?[threadId]?.values]..sort((a, b) => _order(a).compareTo(_order(b)));
+    final earlier = before == null ? all : all.where((m) => m.seq > 0 && m.seq < before).toList();
+    return earlier.length > limit ? earlier.sublist(earlier.length - limit) : earlier;
+  }
+
+  /// Sent ones by seq; ones not sent yet after them, by when they were written.
+  static num _order(Message m) => m.seq > 0 ? m.seq : double.maxFinite + m.at.millisecondsSinceEpoch;
+
+  @override
+  Future<void> saveMessages(String uid, String threadId, List<Message> messages) async {
+    final kept = (_messages[uid] ??= {})[threadId] ??= {};
+    for (final m in messages) {
+      kept[m.id] = m;
+    }
+  }
+
+  @override
+  Future<int> synced(String uid, String threadId) async => _synced[uid]?[threadId] ?? 0;
+
+  @override
+  Future<void> saveSynced(String uid, String threadId, int seq) async => (_synced[uid] ??= {})[threadId] = seq;
+
+  @override
+  Future<List<OutboxItem>> outbox(String uid) async => [...?_outbox[uid]];
+
+  @override
+  Future<void> saveOutbox(String uid, List<OutboxItem> items) async => _outbox[uid] = [...items];
+
+  @override
+  Future<InboxMarks> marks(String uid) async => _marks[uid] ?? const InboxMarks();
+
+  @override
+  Future<void> saveMarks(String uid, InboxMarks marks) async => _marks[uid] = marks;
+
+  @override
+  Future<void> clear(String uid) async {
+    _inbox.remove(uid);
+    _messages.remove(uid);
+    _synced.remove(uid);
+    _outbox.remove(uid);
+    _marks.remove(uid);
+  }
+}
