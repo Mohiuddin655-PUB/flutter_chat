@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'core/chat_live.dart';
+import 'core/fold.dart';
 import 'core/guard.dart';
 import 'core/outbox.dart';
 import 'core/session.dart';
@@ -9,6 +11,7 @@ import 'delegates/chat_remote.dart';
 import 'ids.dart';
 import 'models/chat_event.dart';
 import 'models/chat_failure.dart';
+import 'models/chat_live.dart';
 import 'models/chat_member.dart';
 import 'models/chat_page.dart';
 import 'models/chat_report.dart';
@@ -23,7 +26,11 @@ import 'models/send_result.dart';
 /// One chat, made by [Messaging]'s open or start: its messages (what this phone kept at once, then only what it
 /// hasn't got, by seq, then each new one alone), sending, its members, and leaving or ending it.
 class Chat {
-  Chat(this._s, this._outbox, ChatThread thread, {required this.onReport}) : _info = ValueNotifier(thread);
+  Chat(this._s, this._outbox, ChatThread thread, {required this.onReport}) : _info = ValueNotifier(thread) {
+    _live = ChatLive(_s, thread.id, () => _remote);
+  }
+
+  late final ChatLive _live;
 
   final ChatSession _s;
   final Outbox _outbox;
@@ -47,6 +54,18 @@ class Chat {
 
   /// How far the others have seen the user's messages (a seq).
   ValueListenable<int> get seen => _seen;
+
+  /// Every member's receipt: how far the chat is on their phone (delivered) and how far they looked (seen).
+  ValueListenable<Map<String, ChatReceipt>> get receipts => _live.receipts;
+
+  /// Who else is typing now.
+  ValueListenable<Set<String>> get typing => _live.typing;
+
+  /// The replies to [root] (its reply thread), oldest first.
+  List<Message> replies(String root) => [for (final m in _messages.value) if (m.root == root) m];
+
+  /// The user is typing: the others see it until a few seconds after the last key.
+  void type() => _live.typed();
 
   /// How far each of the user's messages' files are, 0 to 1, by message id.
   ValueListenable<Map<String, double>> get uploads => _outbox.progress;
@@ -73,12 +92,14 @@ class Chat {
     _outbox.items.addListener(_show);
     _subs.add(_outbox.sent.listen((m) => m.threadId == id ? _heard([m]) : null));
     _show();
+    _live.start();
     unawaited(_catchUp().then((_) => _listen()));
   }
 
   /// Off the stack: stops listening; what it holds stays for the next open.
   void pause() {
     _top = false;
+    _live.stop();
     _again?.cancel();
     unawaited(_watch?.cancel());
     _watch = null;
@@ -98,8 +119,11 @@ class Chat {
   /// Its inbox row changed: the server has messages up to [InboxEntry.seq], and the others saw up to seenSeq.
   void follow(InboxEntry row) {
     _seen.value = row.seenSeq;
+    final ahead = row.seq > _synced;
     _rowSeq = row.seq;
     if (row.closed && !_info.value.closed) _info.value = _info.value.copyWith(closed: true);
+    // Open, and the server has more than it heard (one came between catching up and listening): fetch it.
+    if (ahead && _watch != null) unawaited(_catchUp());
   }
 
   /// Only what is missing, after [_synced], a page at a time; nothing read when the row says nothing is new.
@@ -149,7 +173,8 @@ class Chat {
     });
     _synced = last > _synced ? last : _synced;
     _show();
-    for (final m in fresh.where((m) => m.from != _s.uid)) {
+    if (fresh.any((m) => m.from != _s.uid)) _live.delivered(_synced);
+    for (final m in fresh.where((m) => m.from != _s.uid && !m.content.silent)) {
       _s.emit(ChatEvent(ChatEventKind.received, threadId: id, messageId: m.id));
       if (!_top) unawaited(quietly(_s.config, 'chat notify', () => _s.config.notifier.received(m, null, muted: muted())));
     }
@@ -162,14 +187,11 @@ class Chat {
     }
   }
 
-  void _show() {
-    final sent = [..._kept.values]..sort((a, b) => a.seq.compareTo(b.seq));
-    _messages.value = [
-      ...sent,
-      for (final item in _outbox.items.value)
-        if (item.message.threadId == id && !_kept.containsKey(item.id)) item.message,
-    ];
-  }
+  void _show() => _messages.value = fold([
+    ..._kept.values,
+    for (final item in _outbox.items.value)
+      if (item.message.threadId == id && !_kept.containsKey(item.id)) item.message,
+  ]);
 
   Future<void> _markRead() async {
     final last = _synced;
@@ -202,12 +224,14 @@ class Chat {
     return false;
   }
 
-  /// [content] sent (answering [replyTo]): shown at once as sending, then as the outbox gets on.
-  Future<SendResult> send(MessageContent content, {String? replyTo}) async {
+  /// [content] sent (quoting [replyTo], in [root]'s reply thread): shown at once as sending, then as the outbox gets on.
+  Future<SendResult> send(MessageContent content, {String? replyTo, String? root}) async {
     final thread = _info.value;
     if (thread.closed) return const SendInvalid(ChatFailure.closed);
     if (!thread.members.contains(_s.uid)) return const SendInvalid(ChatFailure.refused);
-    if (!content.fits(_s.config.limits) || (replyTo != null && !ChatIds.valid(replyTo))) return const SendInvalid(ChatFailure.invalid);
+    if (!content.fits(_s.config.limits) || (replyTo != null && !ChatIds.valid(replyTo)) || (root != null && !ChatIds.valid(root))) {
+      return const SendInvalid(ChatFailure.invalid);
+    }
     final checked = await _s.beforeSend(id, content);
     if (checked == null || !checked.fits(_s.config.limits)) return const SendInvalid(ChatFailure.invalid);
     final message = Message(
@@ -217,10 +241,37 @@ class Chat {
       at: DateTime.now(),
       content: checked,
       replyTo: replyTo,
+      root: root,
       status: MessageStatus.sending,
     );
     return _outbox.add(OutboxItem(message: message, members: thread.members));
   }
+
+  /// The user's own [messageId] now says [content] (not one unsent).
+  Future<SendResult> edit(String messageId, MessageContent content) {
+    final m = _shown(messageId);
+    if (m == null || m.from != _s.uid || m.unsent) return Future.value(const SendInvalid(ChatFailure.refused));
+    return send(EditMessage(messageId, content));
+  }
+
+  /// The user's own [messageId] taken back: everyone sees it was unsent.
+  Future<SendResult> unsend(String messageId) {
+    final m = _shown(messageId);
+    if (m == null || m.from != _s.uid || m.unsent) return Future.value(const SendInvalid(ChatFailure.refused));
+    return send(UnsendMessage(messageId));
+  }
+
+  /// The user's [emoji] put on [messageId], or taken off it.
+  Future<SendResult> react(String messageId, String emoji) => _react(messageId, emoji, true);
+  Future<SendResult> unreact(String messageId, String emoji) => _react(messageId, emoji, false);
+
+  Future<SendResult> _react(String messageId, String emoji, bool add) {
+    final m = _shown(messageId);
+    if (m == null || m.unsent || (m.reactions[emoji]?.contains(_s.uid) ?? false) == add) return Future.value(const SendInvalid(ChatFailure.invalid));
+    return send(ReactionMessage(messageId, emoji, add: add));
+  }
+
+  Message? _shown(String messageId) => _messages.value.where((m) => m.id == messageId).firstOrNull;
 
   /// A failed message sent again, with the same id.
   Future<SendResult> retry(String messageId) => _outbox.retry(messageId);

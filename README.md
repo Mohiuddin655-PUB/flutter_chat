@@ -29,7 +29,10 @@ await Messaging.i.wake();                  // the connection is back
 await Messaging.i.logout();
 ```
 
-Messages are `TextMessage`, `ImageMessage`, `AudioMessage`, `VideoMessage`, `LinkMessage` and `CustomMessage`.
+Messages are `TextMessage` (with mentions), `ImageMessage`, `AudioMessage`, `VideoMessage`, `LinkMessage` and
+`CustomMessage`. On a message: `chat.edit`, `unsend`, `react`, `unreact`; replies in a thread with
+`send(…, root: id)` and `chat.replies(id)`. Live: `chat.receipts` (each member's delivered and seen),
+`chat.typing` and `chat.type()`, `Messaging.i.online()`, `offline()` and `presence(ids)`.
 
 ## Your server, files and phone store
 

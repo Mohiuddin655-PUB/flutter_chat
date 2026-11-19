@@ -182,6 +182,67 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
       expect(rest.last, isTrue);
     });
 
+    test('an event (an edit, an unsend, a reaction) moves only the rows\' seq', () async {
+      final t = await pair();
+      final hello = text(t.id, a, 'hello');
+      await r(a).send(hello, t.members);
+      final event = Message(id: ChatIds.next(), threadId: t.id, from: b, at: DateTime.now(), content: ReactionMessage(hello.id, '❤️'));
+      expect((await r(b).send(event, t.members)).value!.seq, 2);
+      final theirs = (await r(b).inbox(b, limit: 30)).value!.items.single;
+      final mine = (await r(a).inbox(a, limit: 30)).value!.items.single;
+      expect(mine.seq, 2);
+      expect(mine.preview, 'hello');
+      expect(mine.from, a);
+      expect(mine.unread, 0);
+      expect(theirs.unread, 1);
+      expect((await r(a).since(t.id, 1, limit: 10)).value!.items.single.content, isA<ReactionMessage>());
+    });
+
+    test('receipts: each member\'s delivered and seen, never going back', () async {
+      final t = await pair();
+      for (var n = 0; n < 3; n++) {
+        await r(a).send(text(t.id, a, '$n'), t.members);
+      }
+      final heard = <Map<String, ChatReceipt>>[];
+      final sub = r(a).watchReceipts(t.id).listen(heard.add);
+      await r(b).deliver(b, t.id, 3);
+      await r(b).read(b, t.id, 2, receipts: true);
+      await r(b).deliver(b, t.id, 1);
+      await wait();
+      await sub.cancel();
+      expect(heard.last[b]!.delivered, 3);
+      expect(heard.last[b]!.seen, 2);
+      expect((await r(c).deliver(c, t.id, 3)).ok, isFalse);
+    });
+
+    test('typing: the others see who types, until they stop', () async {
+      final t = await pair();
+      final heard = <Set<String>>[];
+      final sub = r(b).watchTyping(t.id).listen(heard.add);
+      await wait();
+      await r(a).typing(a, t.id, on: true);
+      await wait();
+      expect(heard.last, contains(a));
+      await r(a).typing(a, t.id, on: false);
+      await wait();
+      await sub.cancel();
+      expect(heard.last, isNot(contains(a)));
+    });
+
+    test('presence: online, then gone with when', () async {
+      final heard = <Map<String, ChatPresence>>[];
+      final sub = r(b).watchPresence([a]).listen(heard.add);
+      await wait();
+      await r(a).presence(a, online: true);
+      await wait();
+      expect(heard.last[a]!.online, isTrue);
+      await r(a).presence(a, online: false);
+      await wait();
+      await sub.cancel();
+      expect(heard.last[a]!.online, isFalse);
+      expect(heard.last[a]!.lastSeen, isNotNull);
+    });
+
     test('wipe takes a user\'s threads away', () async {
       final t = await pair();
       await r(a).send(text(t.id, a, 'bye'), t.members);

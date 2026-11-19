@@ -16,7 +16,11 @@ class Message {
     required this.content,
     this.seq = 0,
     this.replyTo,
+    this.root,
     this.status = MessageStatus.sent,
+    this.editedAt,
+    this.unsent = false,
+    this.reactions = const {},
   });
 
   final String id;
@@ -26,9 +30,26 @@ class Message {
   final MessageContent content;
   final int seq;
   final String? replyTo;
+
+  /// The message whose replies this is one of (a reply thread), or null in the chat itself.
+  final String? root;
   final MessageStatus status;
 
-  Message copyWith({int? seq, MessageStatus? status, MessageContent? content, DateTime? at}) => Message(
+  /// As a chat shows it, after its events: when it was last edited, whether it was unsent, and its reactions (each
+  /// emoji's people). Never kept: a chat works them out from the events.
+  final DateTime? editedAt;
+  final bool unsent;
+  final Map<String, Set<String>> reactions;
+
+  Message copyWith({
+    int? seq,
+    MessageStatus? status,
+    MessageContent? content,
+    DateTime? at,
+    DateTime? editedAt,
+    bool? unsent,
+    Map<String, Set<String>>? reactions,
+  }) => Message(
     id: id,
     threadId: threadId,
     from: from,
@@ -36,7 +57,11 @@ class Message {
     content: content ?? this.content,
     seq: seq ?? this.seq,
     replyTo: replyTo,
+    root: root,
     status: status ?? this.status,
+    editedAt: editedAt ?? this.editedAt,
+    unsent: unsent ?? this.unsent,
+    reactions: reactions ?? this.reactions,
   );
 
   /// As the server keeps it; with [local], its files' paths on this phone too.
@@ -46,6 +71,7 @@ class Message {
     'at': at.millisecondsSinceEpoch,
     'seq': seq,
     'reply': ?replyTo,
+    'root': ?root,
     'content': content.toJson(local: local),
   };
 
@@ -53,9 +79,9 @@ class Message {
   /// this phone keeps it (files may be on the phone only).
   static Message? parse(Object? value, {required String threadId, required Iterable<String> members, required ChatLimits limits, bool local = false}) {
     if (value is! Map) return null;
-    final id = value['id'], from = value['from'], at = value['at'], seq = value['seq'] ?? 0, reply = value['reply'];
+    final id = value['id'], from = value['from'], at = value['at'], seq = value['seq'] ?? 0, reply = value['reply'], root = value['root'];
     if (!ChatIds.valid(id) || from is! String || !members.contains(from) || at is! int || seq is! int || seq < 0) return null;
-    if (reply != null && !ChatIds.valid(reply)) return null;
+    if ((reply != null && !ChatIds.valid(reply)) || (root != null && !ChatIds.valid(root))) return null;
     final content = MessageContent.parse(value['content'], limits, local: local);
     if (content == null) return null;
     return Message(
@@ -66,6 +92,7 @@ class Message {
       content: content,
       seq: seq,
       replyTo: reply as String?,
+      root: root as String?,
     );
   }
 }

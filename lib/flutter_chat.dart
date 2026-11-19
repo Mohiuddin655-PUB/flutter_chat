@@ -27,6 +27,7 @@ export 'src/messaging.dart';
 export 'src/models/chat_event.dart';
 export 'src/models/chat_failure.dart';
 export 'src/models/chat_file.dart';
+export 'src/models/chat_live.dart';
 export 'src/models/chat_member.dart';
 export 'src/models/chat_page.dart';
 export 'src/models/chat_report.dart';

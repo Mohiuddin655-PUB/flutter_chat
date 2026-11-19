@@ -11,6 +11,7 @@ import 'ids.dart';
 import 'inbox.dart';
 import 'models/chat_event.dart';
 import 'models/chat_failure.dart';
+import 'models/chat_live.dart';
 import 'models/chat_page.dart';
 import 'models/chat_report.dart';
 import 'models/chat_result.dart';
@@ -98,6 +99,21 @@ class Messaging {
     _outbox?.wake();
     await _inbox.refresh();
   }
+
+  /// The user is here (the app came to the front): the others see them online.
+  Future<ChatResult<void>> online() => _presence(true);
+
+  /// The user went (the app went to the back): the others see when they last were here.
+  Future<ChatResult<void>> offline() => _presence(false);
+
+  Future<ChatResult<void>> _presence(bool on) async {
+    final s = _session;
+    if (s == null) return const ChatFailed(ChatFailure.signedOut);
+    return guard(_config, 'presence', () => _config.remote.presence(s.uid, online: on));
+  }
+
+  /// Whether each of [ids] is here, and when they last were, as it changes.
+  Stream<Map<String, ChatPresence>> presence(List<String> ids) => _config.remote.watchPresence(ids.where(ChatIds.valid).toList());
 
   Chat? _chatOf(String threadId) => _stack.value.where((c) => c.id == threadId).firstOrNull ?? _kept[threadId];
 

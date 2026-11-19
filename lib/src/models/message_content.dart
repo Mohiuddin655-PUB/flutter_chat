@@ -1,3 +1,4 @@
+import '../ids.dart';
 import '../limits.dart';
 import 'chat_file.dart';
 
@@ -17,6 +18,13 @@ sealed class MessageContent {
 
   /// Every word it holds, for searching (its text, a link's address, a caption).
   String get words => preview;
+
+  /// An event on another message ([target]): an edit, an unsend or a reaction. It changes neither the inbox's last
+  /// line nor anyone's unread.
+  bool get silent => false;
+
+  /// The message an event is about.
+  String? get target => null;
 
   /// The same content with [files] in place of its own (as they went up).
   MessageContent withFiles(List<ChatFile> files) => this;
@@ -38,6 +46,9 @@ sealed class MessageContent {
       VideoMessage.name => VideoMessage._parse(value, local),
       LinkMessage.name => LinkMessage._parse(value),
       CustomMessage.name => CustomMessage._parse(value),
+      EditMessage.name => EditMessage._parse(value, limits),
+      UnsendMessage.name => UnsendMessage._parse(value),
+      ReactionMessage.name => ReactionMessage._parse(value),
       _ => null,
     };
     return content != null && content.fits(limits) ? content : null;
@@ -53,21 +64,28 @@ List<ChatFile>? _files(Object? value, bool local) {
 bool _secs(Object? value) => value is int && value >= 0;
 
 final class TextMessage extends MessageContent {
-  const TextMessage(this.text);
+  const TextMessage(this.text, {this.mentions = const []});
 
   static const name = 'text';
   final String text;
+
+  /// The people it names (their ids), so they may be told.
+  final List<String> mentions;
 
   @override
   String get kind => name;
   @override
   String get preview => text;
   @override
-  bool fits(ChatLimits limits) => text.trim().isNotEmpty && text.length <= limits.text;
+  bool fits(ChatLimits limits) => text.trim().isNotEmpty && text.length <= limits.text && mentions.length <= limits.mentions && mentions.every(ChatIds.valid);
   @override
-  Map<String, Object?> toJson({bool local = false}) => {'kind': name, 'text': text};
+  Map<String, Object?> toJson({bool local = false}) => {'kind': name, 'text': text, if (mentions.isNotEmpty) 'mentions': mentions};
 
-  static TextMessage? _parse(Map value) => value['text'] is String ? TextMessage(value['text'] as String) : null;
+  static TextMessage? _parse(Map value) {
+    final text = value['text'], mentions = value['mentions'] ?? const [];
+    if (text is! String || mentions is! List || mentions.any((m) => m is! String)) return null;
+    return TextMessage(text, mentions: mentions.cast<String>());
+  }
 }
 
 final class ImageMessage extends MessageContent {
@@ -205,4 +223,73 @@ final class CustomMessage extends MessageContent {
     Map() => v.keys.every((k) => k is String) && v.values.every(_plain),
     _ => false,
   };
+}
+
+/// [target]'s new content (only its sender edits it; an event's own content can't be one).
+final class EditMessage extends MessageContent {
+  const EditMessage(this.target, this.content);
+
+  static const name = 'edit';
+  @override
+  final String target;
+  final MessageContent content;
+
+  @override
+  String get kind => name;
+  @override
+  bool get silent => true;
+  @override
+  bool fits(ChatLimits limits) => ChatIds.valid(target) && !content.silent && content.fits(limits);
+  @override
+  Map<String, Object?> toJson({bool local = false}) => {'kind': name, 'target': target, 'content': content.toJson(local: local)};
+
+  static EditMessage? _parse(Map value, ChatLimits limits) {
+    final target = value['target'], content = MessageContent.parse(value['content'], limits);
+    return target is String && content != null ? EditMessage(target, content) : null;
+  }
+}
+
+/// [target] taken back by its sender: everyone sees it was unsent, not what it said.
+final class UnsendMessage extends MessageContent {
+  const UnsendMessage(this.target);
+
+  static const name = 'unsend';
+  @override
+  final String target;
+
+  @override
+  String get kind => name;
+  @override
+  bool get silent => true;
+  @override
+  bool fits(ChatLimits limits) => ChatIds.valid(target);
+  @override
+  Map<String, Object?> toJson({bool local = false}) => {'kind': name, 'target': target};
+
+  static UnsendMessage? _parse(Map value) => value['target'] is String ? UnsendMessage(value['target'] as String) : null;
+}
+
+/// The sender's [emoji] on [target], put on or ([add] false) taken off.
+final class ReactionMessage extends MessageContent {
+  const ReactionMessage(this.target, this.emoji, {this.add = true});
+
+  static const name = 'reaction';
+  @override
+  final String target;
+  final String emoji;
+  final bool add;
+
+  @override
+  String get kind => name;
+  @override
+  bool get silent => true;
+  @override
+  bool fits(ChatLimits limits) => ChatIds.valid(target) && emoji.isNotEmpty && emoji.length <= 16;
+  @override
+  Map<String, Object?> toJson({bool local = false}) => {'kind': name, 'target': target, 'emoji': emoji, if (!add) 'add': false};
+
+  static ReactionMessage? _parse(Map value) {
+    final target = value['target'], emoji = value['emoji'], add = value['add'] ?? true;
+    return target is String && emoji is String && add is bool ? ReactionMessage(target, emoji, add: add) : null;
+  }
 }

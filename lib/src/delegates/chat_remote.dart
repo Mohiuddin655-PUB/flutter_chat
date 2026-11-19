@@ -1,3 +1,4 @@
+import '../models/chat_live.dart';
 import '../models/chat_member.dart';
 import '../models/chat_page.dart';
 import '../models/chat_result.dart';
@@ -43,11 +44,31 @@ abstract interface class ChatRemote {
   Stream<Message> watch(String threadId, {required int after});
 
   /// [message] kept with the next seq, and every member's row told; the same id twice keeps it once (its first seq).
-  /// Gives the message with its seq.
+  /// A silent one (an edit, an unsend, a reaction: [MessageContent.silent]) moves only the rows' seq: their last
+  /// line, time and unread stay. Gives the message with its seq.
   Future<ChatResult<Message>> send(Message message, List<String> members);
 
-  /// [uid] has read up to [seq]: their unread is 0; with [receipts], the others see it as seen.
+  /// [uid] has read up to [seq]: their unread is 0, their receipt seen (and delivered) moves on; with [receipts], the
+  /// others see it as seen.
   Future<ChatResult<void>> read(String uid, String threadId, int seq, {required bool receipts});
+
+  /// [uid] has [threadId]'s messages up to [seq] on their phone (their receipt's delivered moves on, never back).
+  Future<ChatResult<void>> deliver(String uid, String threadId, int seq);
+
+  /// Every member's receipt, each time one changes.
+  Stream<Map<String, ChatReceipt>> watchReceipts(String threadId);
+
+  /// [uid] typing in [threadId] ([on]) or stopped; not kept (it goes when they do).
+  Future<ChatResult<void>> typing(String uid, String threadId, {required bool on});
+
+  /// Who is typing in [threadId], each time it changes.
+  Stream<Set<String>> watchTyping(String threadId);
+
+  /// [uid] here now ([online]) or gone (when they went is kept).
+  Future<ChatResult<void>> presence(String uid, {required bool online});
+
+  /// Whether each of [ids] is here, and when they last were, each time one changes.
+  Stream<Map<String, ChatPresence>> watchPresence(List<String> ids);
 
   /// Closed for every member by [by]: nothing can be written in it again.
   Future<ChatResult<void>> close(String threadId, String by);

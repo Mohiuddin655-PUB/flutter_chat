@@ -11,6 +11,7 @@ class ChatLimits {
     this.open = 20,
     this.uploads = 1,
     this.found = 50,
+    this.mentions = 50,
     this.title = 100,
     this.reasons = 10,
     this.note = 1000,
@@ -33,6 +34,9 @@ class ChatLimits {
   final int inbox;
   final int members;
   final int blocks;
+
+  /// People one message names at most.
+  final int mentions;
 
   /// Messages a search gives at most.
   final int found;

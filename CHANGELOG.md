@@ -1,3 +1,15 @@
+## 0.5.0
+
+- Events on messages, kept by seq like any message and silent for the inbox: Chat.edit, unsend, react, unreact
+  (EditMessage, UnsendMessage, ReactionMessage); a chat shows each message with its edit, unsent mark and
+  reactions. Only a message's sender edits or unsends it.
+- Reply threads (send(…, root:), Chat.replies) and mentions (TextMessage.mentions, ChatLimits.mentions).
+- Per-member receipts (Chat.receipts: delivered and seen), typing (Chat.typing, Chat.type) and presence
+  (Messaging.i.online, offline, presence).
+- ChatRemote: silent messages move only the rows' seq; deliver, watchReceipts, typing, watchTyping, presence,
+  watchPresence. An app's own server must add them; testChatRemote covers them.
+- An open chat fetches what came between catching up and listening, where before it could miss it.
+
 ## 0.4.0
 
 - ChatLocal: removeMessages, forget (a whole chat) and search; an app's own store must add them.

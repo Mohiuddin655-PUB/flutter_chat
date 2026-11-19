@@ -3,12 +3,14 @@ import 'dart:async';
 import '../delegates/chat_remote.dart';
 import '../ids.dart';
 import '../models/chat_failure.dart';
+import '../models/chat_live.dart';
 import '../models/chat_member.dart';
 import '../models/chat_page.dart';
 import '../models/chat_result.dart';
 import '../models/chat_thread.dart';
 import '../models/inbox_entry.dart';
 import '../models/message.dart';
+import 'memory_live.dart';
 
 /// A whole server in memory: the default [ChatRemote], and the one the package's tests run against. Set [reachable]
 /// to false to act offline.
@@ -27,6 +29,7 @@ class MemoryRemote implements ChatRemote {
   final _rows = <String, Map<String, InboxEntry>>{};
   final _inboxes = <String, StreamController<void>>{};
   final _feeds = <String, StreamController<Message>>{};
+  final _live = MemoryLive();
 
   ChatResult<T>? _offline<T>() => reachable ? null : const ChatFailed(ChatFailure.unreachable);
 
@@ -205,6 +208,12 @@ class MemoryRemote implements ChatRemote {
     final preview = kept.content.preview;
     for (final id in updated.members) {
       final row = _rows[id]?[thread.id];
+      if (kept.content.silent && row != null) {
+        // An event moves only the row's seq.
+        (_rows[id] ??= {})[thread.id] = InboxEntry.parse(id, thread.id, {...row.toJson(), 'seq': seq}, previewLength: previewLength)!;
+        _told(id);
+        continue;
+      }
       (_rows[id] ??= {})[thread.id] = InboxEntry(
         threadId: thread.id,
         kind: thread.kind,
@@ -232,6 +241,7 @@ class MemoryRemote implements ChatRemote {
     if (thread == null || row == null) return const ChatFailed(ChatFailure.notFound);
     _rows[uid]![threadId] = row.copyWith(unread: 0, readSeq: seq > row.readSeq ? seq : row.readSeq);
     _told(uid);
+    _live.receipt(threadId, uid, seen: seq);
     if (receipts) {
       for (final id in thread.members.where((m) => m != uid)) {
         final theirs = _rows[id]?[threadId];
@@ -242,6 +252,38 @@ class MemoryRemote implements ChatRemote {
     }
     return const ChatOk(null);
   }
+
+  @override
+  Future<ChatResult<void>> deliver(String uid, String threadId, int seq) async {
+    if (_offline<void>() case final failed?) return failed;
+    if (!(_threads[threadId]?.members.contains(uid) ?? false)) return const ChatFailed(ChatFailure.refused);
+    _live.receipt(threadId, uid, delivered: seq);
+    return const ChatOk(null);
+  }
+
+  @override
+  Stream<Map<String, ChatReceipt>> watchReceipts(String threadId) => _live.watch(() => _live.receiptsOf(threadId));
+
+  @override
+  Future<ChatResult<void>> typing(String uid, String threadId, {required bool on}) async {
+    if (_offline<void>() case final failed?) return failed;
+    if (!(_threads[threadId]?.members.contains(uid) ?? false)) return const ChatFailed(ChatFailure.refused);
+    _live.typing(threadId, uid, on);
+    return const ChatOk(null);
+  }
+
+  @override
+  Stream<Set<String>> watchTyping(String threadId) => _live.watch(() => _live.typingIn(threadId));
+
+  @override
+  Future<ChatResult<void>> presence(String uid, {required bool online}) async {
+    if (_offline<void>() case final failed?) return failed;
+    _live.presence(uid, online);
+    return const ChatOk(null);
+  }
+
+  @override
+  Stream<Map<String, ChatPresence>> watchPresence(List<String> ids) => _live.watch(() => _live.presenceOf(ids));
 
   @override
   Future<ChatResult<void>> close(String threadId, String by) async {
@@ -274,6 +316,7 @@ class MemoryRemote implements ChatRemote {
         _told(id);
       }
       _threads.remove(threadId);
+      _live.forget(threadId);
       _members.remove(threadId);
       _messages.remove(threadId);
       _pairs.removeWhere((_, t) => t == threadId);
