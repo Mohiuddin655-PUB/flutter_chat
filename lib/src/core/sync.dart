@@ -1,6 +1,7 @@
 import '../models/chat_page.dart';
 import '../models/chat_result.dart';
 import '../models/message.dart';
+import 'fold.dart';
 import 'guard.dart';
 import 'session.dart';
 
@@ -16,7 +17,8 @@ Future<List<Message>> pull(ChatSession s, String threadId, {required int upTo}) 
     final fresh = [for (final m in page.value.items) ?await s.receive(m)];
     final last = page.value.items.map((m) => m.seq).reduce((a, b) => a > b ? a : b);
     await quietly(s.config, 'push keep', () async {
-      await local.saveMessages(s.uid, threadId, fresh);
+      final events = fresh.any((m) => m.content.silent);
+      await local.saveMessages(s.uid, threadId, events ? settled(fresh, await local.messages(s.uid, threadId, limit: s.config.limits.page)) : fresh);
       await local.saveSynced(s.uid, threadId, last);
     });
     fetched.addAll(fresh);

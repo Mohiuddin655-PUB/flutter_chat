@@ -1,7 +1,16 @@
 part of 'chat.dart';
 
-/// Editing, unsending, reacting, pinning and forwarding messages, and disappearing ones going, on [Chat].
-extension ChatMessageOps on Chat {
+/// [Chat]'s editing, unsending, reacting, pinning and forwarding, and disappearing messages going.
+mixin _ChatActions {
+  ChatSession get _s;
+  String get id;
+  ValueNotifier<List<Message>> get _messages;
+  Map<String, Message> get _kept;
+  Future<ChatResult<Chat>> Function(String threadId) get onFind;
+  Future<SendResult> send(MessageContent content, {String? replyTo, String? root, Duration? expires});
+  void _show();
+  Timer? _expiry;
+
   /// The user's own [messageId] now says [content] (not one unsent).
   Future<SendResult> edit(String messageId, MessageContent content) {
     final m = _shown(messageId);

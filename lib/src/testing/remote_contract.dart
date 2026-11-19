@@ -6,9 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 /// Three people and the server as each of them sees it: [remoteOf] gives a user's own [ChatRemote] (signed in as
 /// them on a real server, as two phones would be; the in-memory server gives the same one to all).
 class ChatContract {
+  /// Three [users], each with their own remote.
   const ChatContract({required this.users, required this.remoteOf});
 
+  /// Three new people.
   final List<String> users;
+  /// A user's own remote, signed in as them.
   final ChatRemote Function(String user) remoteOf;
 }
 
@@ -269,6 +272,28 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
       expect([for (final m in found.value!) (m.content as TextMessage).text], ['hello back', 'Hello there']);
       expect((await r(a).search(a, 'hello', threadId: t.id, limit: 1)).value, hasLength(1));
       expect((await r(c).search(c, 'hello', limit: 10)).value, isEmpty);
+    });
+
+    test('search finds what the chat shows: an edit\'s new words, nothing unsent (or is unsupported)', () async {
+      final t = await pair();
+      final first = text(t.id, a, 'secret plan'), second = text(t.id, a, 'old words');
+      await r(a).send(first, t.members);
+      await r(a).send(second, t.members);
+      Message event(MessageContent content) => Message(id: ChatIds.next(), threadId: t.id, from: a, at: DateTime.now(), content: content);
+      await r(a).send(event(UnsendMessage(first.id)), t.members);
+      await r(a).send(event(EditMessage(second.id, const TextMessage('new words'))), t.members);
+      final secret = await r(a).search(a, 'secret', limit: 10);
+      if (secret.failure == ChatFailure.unsupported) return;
+      expect(secret.value, isEmpty);
+      expect((await r(a).search(a, 'old', limit: 10)).value, isEmpty);
+      expect((await r(a).search(a, 'new', limit: 10)).value!.single.id, second.id);
+    });
+
+    test('a disappearing message\'s words never wait in a row', () async {
+      final t = await pair();
+      final m = Message(id: ChatIds.next(), threadId: t.id, from: a, at: DateTime.now(), content: const TextMessage('gone soon'), expiresAt: DateTime.now().add(const Duration(minutes: 1)));
+      await r(a).send(m, t.members);
+      expect((await r(b).inbox(b, limit: 30)).value!.items.single.preview, isEmpty);
     });
 
     test('wipe takes a user\'s threads away', () async {

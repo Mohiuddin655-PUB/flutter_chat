@@ -8,20 +8,25 @@ import 'guard.dart';
 
 /// One signed-in account's shared parts: who, the config, and the middleware's steps and events.
 class ChatSession {
+  /// The session of [uid], signed in with [config].
   ChatSession(this.uid, this.config, this._events);
 
+  /// The signed-in user.
   final String uid;
+  /// The package's setup.
   final MessagingConfig config;
   final StreamController<ChatEvent> _events;
+  /// Set when the user signs out: nothing it started may change anything after.
   bool ended = false;
 
+  /// [event] told to the app and every middleware.
   void emit(ChatEvent event) {
     if (ended) return;
     if (!_events.isClosed) _events.add(event);
     for (final m in config.middleware) {
       try {
         m.onEvent(event);
-      } catch (error, stack) {
+      } on Object catch (error, stack) {
         tell(config, error, stack, 'event');
       }
     }
@@ -34,13 +39,14 @@ class ChatSession {
   /// left it out.
   Future<Message?> receive(Message message) async => received(await unseal(message));
 
+  /// [message] opened by the cipher when it is sealed.
   Future<Message> unseal(Message message) async {
     final content = message.content, cipher = config.cipher;
     if (content is! SealedMessage || cipher == null) return message;
     try {
       final opened = await cipher.open(message.threadId, content);
       return opened == null ? message : message.copyWith(content: opened);
-    } catch (error, stack) {
+    } on Object catch (error, stack) {
       tell(config, error, stack, 'unseal');
       return message;
     }
@@ -60,7 +66,7 @@ class ChatSession {
       if (m == null) return null;
       try {
         m = step.onReceive(m);
-      } catch (error, stack) {
+      } on Object catch (error, stack) {
         tell(config, error, stack, 'receive');
       }
     }
@@ -74,7 +80,7 @@ class ChatSession {
       if (c == null) return null;
       try {
         c = await step.beforeSend(threadId, c);
-      } catch (error, stack) {
+      } on Object catch (error, stack) {
         tell(config, error, stack, 'send');
         return null;
       }

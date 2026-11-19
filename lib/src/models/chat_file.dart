@@ -1,5 +1,6 @@
 /// A file of a message: on this phone ([local]) until it is up, then on the server ([remote]).
 class ChatFile {
+  /// A file on this phone ([local]), up ([remote]), or both.
   const ChatFile({this.local, this.remote, this.size = 0, this.type = '', this.width = 0, this.height = 0, this.blurhash = ''});
 
   /// Its path on this phone.
@@ -10,16 +11,20 @@ class ChatFile {
 
   /// Its size in bytes, and its media type ("image/jpeg").
   final int size;
+  /// Its media type, such as image/jpeg.
   final String type;
 
   /// A picture's size in pixels (0: not known) and its blurhash, so the app draws its place and a blur before it loads.
   final int width;
+  /// A picture's height in pixels (0: not known).
   final int height;
+  /// A picture's blurhash, empty when not known.
   final String blurhash;
 
   /// The same file kept at [local] on this phone.
   ChatFile at(String local) => ChatFile(local: local, remote: remote, size: size, type: type, width: width, height: height, blurhash: blurhash);
 
+  /// The same file, up at [remote].
   ChatFile up(String remote) => ChatFile(local: local, remote: remote, size: size, type: type, width: width, height: height, blurhash: blurhash);
 
   /// As the server keeps it; with [local], as this phone keeps it too (its path on the phone).

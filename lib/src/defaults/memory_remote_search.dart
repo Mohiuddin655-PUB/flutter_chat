@@ -14,8 +14,8 @@ mixin _MemorySearch {
     final found = [
       for (final MapEntry(key: id, value: messages) in _messages.entries)
         if ((threadId == null || id == threadId) && (_threads[id]?.members.contains(uid) ?? false))
-          for (final m in messages)
-            if (!m.content.silent && !m.expired(now) && m.content.words.toLowerCase().contains(needle)) m,
+          for (final m in fold(messages))
+            if (m.searchable(now) && m.content.words.toLowerCase().contains(needle)) m,
     ]..sort((a, b) => b.at.compareTo(a.at));
     return ChatOk(found.take(limit).toList());
   }

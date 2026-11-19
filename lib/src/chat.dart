@@ -29,28 +29,35 @@ part 'chat_members.dart';
 
 /// One chat, made by [Messaging]'s open or start: its messages (what this phone kept at once, then only what it
 /// hasn't got, by seq, then each new one alone), sending, its members, and leaving or ending it.
-class Chat {
+class Chat with _ChatMembers, _ChatActions {
+  /// Made by [Messaging] only: the app opens chats with [Messaging.open] or [Messaging.start].
   Chat(this._s, this._outbox, ChatThread thread, {required this.onReport, required this.onFind}) : _info = ValueNotifier(thread) {
     _live = ChatLive(_s, thread.id, () => _remote);
   }
 
   late final ChatLive _live;
 
+  @override
   final ChatSession _s;
   final Outbox _outbox;
+  @override
   final ValueNotifier<ChatThread> _info;
+  @override
   final _messages = ValueNotifier<List<Message>>(const []);
   final _seen = ValueNotifier<int>(0);
 
   /// Sends reports through [Messaging.report].
+  @override
   final Future<List<ChatResult<void>>> Function(List<ChatReportBase> reports) onReport;
 
   /// Another of the user's chats, for a forward (Messaging finds it without opening it).
+  @override
   final Future<ChatResult<Chat>> Function(String threadId) onFind;
 
   /// Whether the user muted this chat (Messaging asks the inbox).
   bool Function() muted = () => false;
 
+  @override
   String get id => _info.value.id;
 
   /// The chat: its kind, members, owner, title, and whether it is closed.
@@ -77,8 +84,10 @@ class Chat {
   /// How far each of the user's messages' files are, 0 to 1, by message id.
   ValueListenable<Map<String, double>> get uploads => _outbox.progress;
 
+  @override
   ChatRemote get _remote => _s.config.remoteOf(id);
 
+  @override
   final _kept = <String, Message>{};
   int _synced = 0;
   int _readTo = 0;
@@ -88,7 +97,6 @@ class Chat {
   StreamSubscription<Message>? _watch;
   final _subs = <StreamSubscription<Object?>>[];
   Timer? _again;
-  Timer? _expiry;
 
   /// Shows what this phone kept, then catches up and listens (Messaging calls it when the chat is opened).
   Future<void> resume(InboxEntry? row) async {
@@ -187,7 +195,7 @@ class Chat {
     _keep(fresh);
     final last = messages.fold(_synced, (seq, m) => m.seq == seq + 1 ? m.seq : seq);
     await quietly(_s.config, 'chat keep', () async {
-      await _s.config.local.saveMessages(_s.uid, id, fresh);
+      await _s.config.local.saveMessages(_s.uid, id, settled(fresh, _kept.values));
       if (last > _synced) await _s.config.local.saveSynced(_s.uid, id, last);
     });
     _synced = last > _synced ? last : _synced;
@@ -206,6 +214,7 @@ class Chat {
     }
   }
 
+  @override
   void _show() {
     final now = DateTime.now();
     final all = fold([
@@ -250,6 +259,7 @@ class Chat {
 
   /// [content] sent (quoting [replyTo], in [root]'s reply thread; gone for everyone [expires] after it is sent, when
   /// given): shown at once as sending, then as the outbox gets on.
+  @override
   Future<SendResult> send(MessageContent content, {String? replyTo, String? root, Duration? expires}) =>
       _post(content, replyTo: replyTo, root: root, expires: expires);
 

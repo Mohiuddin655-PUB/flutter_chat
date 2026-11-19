@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../core/fold.dart';
 import '../delegates/chat_remote.dart';
 import '../ids.dart';
 import '../models/chat_failure.dart';
@@ -18,11 +19,13 @@ part 'memory_remote_search.dart';
 /// A whole server in memory: the default [ChatRemote], and the one the package's tests run against. Set [reachable]
 /// to false to act offline.
 class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
+  /// An empty server; rows keep [previewLength] characters of a message.
   MemoryRemote({this.previewLength = 80});
 
   /// Characters of a message kept in its rows.
   final int previewLength;
 
+  /// False acts offline: every call is unreachable.
   bool reachable = true;
 
   @override
@@ -69,7 +72,10 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
         sub = changes.listen((_) => out.add(_sorted(uid).take(limit).toList()));
         out.add(_sorted(uid).take(limit).toList());
       },
-      onCancel: () => sub?.cancel(),
+      onCancel: () async {
+        await sub?.cancel();
+        await out.close();
+      },
     );
     return out.stream;
   }
@@ -213,7 +219,8 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
     all.add(kept);
     final updated = thread.copyWith(seq: seq);
     _threads[thread.id] = updated;
-    final preview = kept.content.preview;
+    // A disappearing message's words never wait in a row after it is gone.
+    final preview = kept.expiresAt == null ? kept.content.preview : '';
     for (final id in updated.members) {
       final row = _rows[id]?[thread.id];
       if (kept.content.silent && row != null) {

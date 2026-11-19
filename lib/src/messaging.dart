@@ -28,24 +28,28 @@ part 'messaging_people.dart';
 
 /// The one way in: the app calls [Messaging.init] once (with a ChatUser, the package logs users in and out itself);
 /// the inbox and each chat are made by the package.
-class Messaging {
+class Messaging with _MessagingLive, _MessagingPeople {
   Messaging._();
 
+  /// The one instance.
   static final i = Messaging._();
 
+  @override
   MessagingConfig _config = MessagingConfig();
+  @override
   ChatSession? _session;
+  @override
   Outbox? _outbox;
+  @override
   final Inbox _inbox = Inbox();
-
-  /// This phone's push address, as last given ([token]).
-  ({String device, String token})? _device;
   final _events = StreamController<ChatEvent>.broadcast();
+  @override
   final _stack = ValueNotifier<List<Chat>>(const []);
 
   /// Closed chats kept for their next open, the least used first.
   final _kept = <String, Chat>{};
 
+  /// What [init] was given.
   MessagingConfig get config => _config;
 
   /// The signed-in user's id, or null.
@@ -88,6 +92,7 @@ class Messaging {
     return empty();
   }
 
+  @override
   void _follow(Outbox outbox) {
     outbox.items.addListener(_mirror);
     outbox.progress.addListener(_mirror);
@@ -95,6 +100,7 @@ class Messaging {
   }
 
   /// The chat the user sees, or null.
+  @override
   Chat? get top => _stack.value.lastOrNull;
 
   /// What happens, for the app's analytics and sounds.
@@ -135,6 +141,7 @@ class Messaging {
 
   /// Everything of the user dropped from memory (this phone's copy stays for their next login); this phone gets no
   /// more of their pushes.
+  @override
   Future<void> logout() async {
     final s = _session;
     if (s == null) return;
@@ -152,6 +159,7 @@ class Messaging {
     _session = null;
   }
 
+  /// Signs out and stops telling events, for good.
   Future<void> dispose() async {
     await logout();
     await _events.close();
@@ -164,6 +172,7 @@ class Messaging {
     await _inbox.refresh();
   }
 
+  @override
   Chat? _chatOf(String threadId) => _stack.value.where((c) => c.id == threadId).firstOrNull ?? _kept[threadId];
 
   /// A [Thread] (the user's one chat with someone, found or made) or a [Group] (a new one), opened.
@@ -234,8 +243,19 @@ class Messaging {
     if (_chatOf(id) case final known?) return ChatOk(known);
     final found = await _thread(s, id);
     if (found case ChatFailed(:final failure)) return ChatFailed(failure);
-    final chat = _kept[id] = Chat(s, _outbox!, (found as ChatOk<ChatThread>).value, onReport: report, onFind: _find);
+    final chat = Chat(s, _outbox!, (found as ChatOk<ChatThread>).value, onReport: report, onFind: _find);
+    _park(chat);
     return ChatOk(chat);
+  }
+
+  /// [chat] kept for its next open, [ChatLimits.open] at most: the least used goes first.
+  void _park(Chat chat) {
+    _kept
+      ..remove(chat.id)
+      ..[chat.id] = chat;
+    while (_kept.length > _config.limits.open) {
+      _kept.remove(_kept.keys.first);
+    }
   }
 
   Future<ChatResult<Chat>> _open(ChatSession s, ChatThread thread) async {
@@ -257,10 +277,7 @@ class Messaging {
     if (!_stack.value.contains(chat)) return;
     chat.pause();
     _stack.value = [..._stack.value.where((c) => c != chat)];
-    _kept[chat.id] = chat;
-    while (_kept.length > _config.limits.open) {
-      _kept.remove(_kept.keys.first);
-    }
+    _park(chat);
     top?.top = true;
     _session?.emit(ChatEvent(ChatEventKind.closed, threadId: chat.id));
   }

@@ -10,13 +10,16 @@ import 'session.dart';
 /// An open chat's passing state: every member's receipt, who else is typing, and the user's own typing (said at
 /// most every 3 s, and stopped 5 s after the last key).
 class ChatLive {
+  /// Receipts and typing of one chat, on the remote it is in.
   ChatLive(this._s, this._id, this._remote);
 
   final ChatSession _s;
   final String _id;
   final ChatRemote Function() _remote;
 
+  /// Every member's receipt, as it changes.
   final receipts = ValueNotifier<Map<String, ChatReceipt>>(const {});
+  /// Who else is typing now.
   final typing = ValueNotifier<Set<String>>(const {});
 
   static const _say = Duration(seconds: 3);
@@ -26,6 +29,7 @@ class ChatLive {
   DateTime? _said;
   Timer? _quiet;
 
+  /// Listens to the receipts and typing (the chat was opened).
   void start() {
     stop();
     _subs
@@ -33,6 +37,7 @@ class ChatLive {
       ..add(_remote().watchTyping(_id).listen((t) => typing.value = {...t}..remove(_s.uid), onError: _error));
   }
 
+  /// Stops listening, and says the user stopped typing.
   void stop() {
     for (final sub in _subs) {
       unawaited(sub.cancel());

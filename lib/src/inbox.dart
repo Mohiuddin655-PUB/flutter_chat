@@ -14,6 +14,7 @@ import 'models/inbox_marks.dart';
 /// they change (more as the list scrolls), with the extensions' rows merged in; pinned first, then the newest; rows
 /// with someone blocked, and hidden ones, left out (a hidden one comes back with its next message).
 class Inbox {
+  /// An empty inbox; [Messaging] starts it for whoever signs in.
   Inbox();
 
   /// The signed-in account's session; null while nobody is (the inbox is then empty). One inbox for the app: what
@@ -44,6 +45,7 @@ class Inbox {
   /// Called by [Messaging] when a row changes (an open chat follows its row).
   void Function(InboxEntry row)? onRow;
 
+  /// Chat [threadId]'s row, when the inbox has it.
   InboxEntry? row(String threadId) => _chats.value.where((r) => r.threadId == threadId).firstOrNull ?? _find(threadId);
 
   InboxEntry? _find(String threadId) {
@@ -118,7 +120,7 @@ class Inbox {
     final partners = {for (final r in all) ?r.partner};
     try {
       _blocked = await s.config.blocks.among(s.uid, partners);
-    } catch (error, stack) {
+    } on Object catch (error, stack) {
       tell(s.config, error, stack, 'inbox blocks');
     }
     await _knowPeople(s, partners);
@@ -143,7 +145,7 @@ class Inbox {
     if (people == null || unknown.isEmpty) return;
     try {
       _people.addAll(await people.people(unknown));
-    } catch (error, stack) {
+    } on Object catch (error, stack) {
       tell(s.config, error, stack, 'inbox people');
     }
   }
@@ -168,15 +170,19 @@ class Inbox {
     await _show();
   }
 
+  /// Shown above the others.
   Future<void> pin(String id) => _mark(_marks.value.copyWith(pinned: {..._marks.value.pinned, id}));
+  /// Not shown above the others any more.
   Future<void> unpin(String id) => _mark(_marks.value.copyWith(pinned: {..._marks.value.pinned}..remove(id)));
 
   /// Muted until [until] (for good when null): no notification, and not counted in [unread].
   Future<void> mute(String id, {DateTime? until}) => _mark(_marks.value.copyWith(muted: {..._marks.value.muted, id: until}));
+  /// Notified and counted again.
   Future<void> unmute(String id) => _mark(_marks.value.copyWith(muted: {..._marks.value.muted}..remove(id)));
 
   /// Shown as unread again, until the chat is opened.
   Future<void> flag(String id) => _mark(_marks.value.copyWith(flagged: {..._marks.value.flagged, id}));
+  /// Not shown as unread any more (opened).
   Future<void> unflag(String id) => _marks.value.flagged.contains(id) ? _mark(_marks.value.copyWith(flagged: {..._marks.value.flagged}..remove(id))) : Future.value();
 
   /// Off this user's inbox (nothing on the server), until its next message.

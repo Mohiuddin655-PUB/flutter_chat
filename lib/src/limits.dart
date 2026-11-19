@@ -1,5 +1,6 @@
 /// The package's limits; each one an app may change in its config.
 class ChatLimits {
+  /// The package's limits; each one left out is its default.
   const ChatLimits({
     this.text = 4000,
     this.files = 10,
@@ -33,7 +34,9 @@ class ChatLimits {
 
   /// Inbox rows, members and blocked people read at a time.
   final int inbox;
+  /// Members a page.
   final int members;
+  /// Blocked people a page.
   final int blocks;
 
   /// Characters a sealed message's data takes at most.
@@ -53,7 +56,9 @@ class ChatLimits {
 
   /// Characters in a group's title, reasons in one report, and characters in a report's note.
   final int title;
+  /// Reasons in a report at most.
   final int reasons;
+  /// Characters of a report's note at most.
   final int note;
 
   /// How long one call to a delegate may take.

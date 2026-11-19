@@ -11,7 +11,7 @@ Future<ChatResult<T>> guard<T>(MessagingConfig config, String where, Future<Chat
     return await call().timeout(config.limits.timeout);
   } on TimeoutException {
     return const ChatFailed(ChatFailure.unreachable);
-  } catch (error, stack) {
+  } on Object catch (error, stack) {
     tell(config, error, stack, where);
     return const ChatFailed(ChatFailure.unknown);
   }
@@ -21,16 +21,17 @@ Future<ChatResult<T>> guard<T>(MessagingConfig config, String where, Future<Chat
 Future<void> quietly(MessagingConfig config, String where, Future<void> Function() call) async {
   try {
     await call().timeout(config.limits.timeout);
-  } catch (error, stack) {
+  } on Object catch (error, stack) {
     tell(config, error, stack, where);
   }
 }
 
+/// [error] at [where] told to the middleware's onError.
 void tell(MessagingConfig config, Object error, StackTrace stack, String where) {
   for (final m in config.middleware) {
     try {
       m.onError(error, stack, where);
-    } catch (_) {
+    } on Object catch (_) {
       // A middleware's own failure never stops the chat.
     }
   }

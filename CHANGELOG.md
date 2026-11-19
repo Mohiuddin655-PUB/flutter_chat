@@ -1,3 +1,14 @@
+## 1.1.0
+
+- Search (this phone's and the server's) finds what the chat shows: an edit's new words, never an unsent, expired
+  or event message. The phone keeps each message as it now shows (Message.searchable).
+- An unsent message keeps neither its words nor its files: its content becomes RemovedMessage, on this phone too.
+- A disappearing message's words never wait in an inbox row (the remote contract checks it).
+- Chats found for a forward are kept within ChatLimits.open, like closed ones.
+- Every method is on Messaging and Chat themselves (no extensions), so `show Messaging` keeps them all.
+- The package's own analysis_options: strict casts, inference and raw types, docs on every public member, typed
+  catches; the in-memory watches close their streams.
+
 ## 1.0.0
 
 - Pins: chat.pin, unpin and pinned (PinMessage, shown to every member).

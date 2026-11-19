@@ -17,6 +17,7 @@ abstract interface class ChatRemote {
   /// [uid]'s newest [limit] rows, each time one of them changes (all of them each time).
   Stream<List<InboxEntry>> watchInbox(String uid, {required int limit});
 
+  /// Chat [id], with its members; notFound when it isn't there.
   Future<ChatResult<ChatThread>> thread(String id);
 
   /// [me] and [other]'s one thread: found, or made with both rows; never a second one, whoever asks.
@@ -45,7 +46,8 @@ abstract interface class ChatRemote {
 
   /// [message] kept with the next seq, and every member's row told; the same id twice keeps it once (its first seq).
   /// A silent one (an edit, an unsend, a reaction: [MessageContent.silent]) moves only the rows' seq: their last
-  /// line, time and unread stay. Gives the message with its seq.
+  /// line, time and unread stay; a disappearing one ([Message.expiresAt]) leaves the rows' preview empty. Gives the
+  /// message with its seq.
   Future<ChatResult<Message>> send(Message message, List<String> members);
 
   /// [uid] has read up to [seq]: their unread is 0, their receipt seen (and delivered) moves on; with [receipts], the
@@ -77,7 +79,8 @@ abstract interface class ChatRemote {
   Future<ChatResult<void>> close(String threadId, String by);
 
   /// The messages in [uid]'s chats (in [threadId] only when given) whose words hold [text], newest first, at most
-  /// [limit]; [ChatFailure.unsupported] where the server can't search (or its messages are sealed).
+  /// [limit], as the chat shows them (edits applied; unsent, expired and events left out); [ChatFailure.unsupported]
+  /// where the server can't search (or its messages are sealed).
   Future<ChatResult<List<Message>>> search(String uid, String text, {String? threadId, required int limit});
 
   /// Every thread of [uid] gone as the server allows (their account is going).

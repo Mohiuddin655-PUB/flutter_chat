@@ -1,7 +1,13 @@
 part of 'chat.dart';
 
-/// A chat's members, leaving or ending it, and reporting it, on [Chat].
-extension ChatMembers on Chat {
+/// [Chat]'s members, leaving or ending it, and reporting it.
+mixin _ChatMembers {
+  ChatSession get _s;
+  ValueNotifier<ChatThread> get _info;
+  ChatRemote get _remote;
+  String get id;
+  Future<List<ChatResult<void>>> Function(List<ChatReportBase> reports) get onReport;
+
   /// Its members, [ChatLimits.members] at a time.
   Future<ChatResult<ChatPage<ChatMember>>> members({String? after}) =>
       guard(_s.config, 'chat members', () => _remote.members(id, after: after, limit: _s.config.limits.members));

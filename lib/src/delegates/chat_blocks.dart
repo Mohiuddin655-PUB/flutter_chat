@@ -3,7 +3,9 @@ import '../models/chat_result.dart';
 
 /// Who blocked whom (an app's own blocks, or the default's).
 abstract interface class ChatBlocks {
+  /// [uid] blocks [other].
   Future<ChatResult<void>> block(String uid, String other);
+  /// [uid] unblocks [other].
   Future<ChatResult<void>> unblock(String uid, String other);
 
   /// The people [uid] blocked, the newest first, [limit] at a time.

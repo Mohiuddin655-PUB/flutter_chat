@@ -18,13 +18,22 @@ List<Message> fold(Iterable<Message> raw) {
     if (target == null) continue;
     shown[target.id] = switch (content) {
       EditMessage(content: final edited) when m.from == target.from && !target.unsent => target.copyWith(content: edited, editedAt: m.at),
-      UnsendMessage() when m.from == target.from => target.copyWith(unsent: true),
+      UnsendMessage() when m.from == target.from => target.copyWith(unsent: true, content: const RemovedMessage()),
       ReactionMessage(:final emoji, :final add) => target.copyWith(reactions: _react(target.reactions, emoji, m.from, add)),
       PinMessage(:final pin) when !target.unsent => target.copyWith(pinned: pin),
       _ => target,
     };
   }
   return [...shown.values];
+}
+
+/// [fresh] and, for each event among them, its message as it now shows (from [known]): what the phone keeps, so an
+/// edit's old words and an unsent message's are found no more.
+List<Message> settled(List<Message> fresh, Iterable<Message> known) {
+  final targets = {for (final m in fresh) ?m.content.target};
+  if (targets.isEmpty) return fresh;
+  final all = {for (final m in [...known, ...fresh]) m.id: m};
+  return [...fresh, for (final m in fold(all.values)) if (targets.contains(m.id)) m];
 }
 
 int _order(Message a, Message b) {

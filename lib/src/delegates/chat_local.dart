@@ -7,7 +7,9 @@ import '../models/outbox_item.dart';
 /// messages and how far they are in step with the server, the outbox, and the user's own marks. A lasting store (a
 /// database on the phone) in an app; the default keeps it in memory only.
 abstract interface class ChatLocal {
+  /// [uid]'s inbox rows, as last kept.
   Future<List<InboxEntry>> inbox(String uid);
+  /// [uid]'s inbox rows kept, in place of the ones before.
   Future<void> saveInbox(String uid, List<InboxEntry> rows);
 
   /// [threadId]'s kept messages before [before] (all when null), the newest [limit], oldest first.
@@ -29,12 +31,17 @@ abstract interface class ChatLocal {
 
   /// The seq up to which [threadId]'s messages are all kept; 0 for none.
   Future<int> synced(String uid, String threadId);
+  /// [threadId] has every message up to [seq] on this phone.
   Future<void> saveSynced(String uid, String threadId, int seq);
 
+  /// [uid]'s outbox, oldest first.
   Future<List<OutboxItem>> outbox(String uid);
+  /// [uid]'s outbox kept, in place of the one before.
   Future<void> saveOutbox(String uid, List<OutboxItem> items);
 
+  /// What [uid] set on their rows.
   Future<InboxMarks> marks(String uid);
+  /// What [uid] set on their rows, kept.
   Future<void> saveMarks(String uid, InboxMarks marks);
 
   /// [path] (a file on this phone a message will send: a photo, a clip) copied where it stays until it is sent, even

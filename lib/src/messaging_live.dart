@@ -1,7 +1,17 @@
 part of 'messaging.dart';
 
-/// Pushes, presence and this phone's push address, on [Messaging].
-extension MessagingLive on Messaging {
+/// [Messaging]'s pushes, presence and this phone's push address.
+mixin _MessagingLive {
+  ChatSession? get _session;
+  MessagingConfig get _config;
+  Inbox get _inbox;
+  ValueNotifier<List<Chat>> get _stack;
+  Chat? get top;
+  Chat? _chatOf(String threadId);
+
+  /// This phone's push address, as last given ([token]).
+  ({String device, String token})? _device;
+
   /// This phone ([deviceId], the app's own id for it) gets the user's pushes at [token] (a push service's address,
   /// given again whenever it changes).
   Future<ChatResult<void>> token(String deviceId, String token) async {
@@ -40,7 +50,7 @@ extension MessagingLive on Messaging {
     if (person == null && _config.people != null) {
       try {
         person = (await _config.people!.people([message.from]))[message.from];
-      } catch (error, stack) {
+      } on Object catch (error, stack) {
         tell(_config, error, stack, 'push people');
       }
     }

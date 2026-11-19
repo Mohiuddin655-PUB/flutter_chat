@@ -54,6 +54,28 @@ void main() {
     expect((await Messaging.i.search('news', server: true)).value, hasLength(1));
   });
 
+  test('search on this phone finds no unsent, old or expired words', () async {
+    final gone = await said('secret plan');
+    final old = await said('old words');
+    await said('short lived', expires: const Duration(milliseconds: 30));
+    await chat.unsend(gone.id);
+    await chat.edit(old.id, const TextMessage('new words'));
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    for (final words in ['secret', 'old', 'short']) {
+      expect((await Messaging.i.search(words)).value, isEmpty, reason: words);
+    }
+    expect((await Messaging.i.search('new')).value!.single.id, old.id);
+  });
+
+  test('an unsent message keeps neither its words nor its files', () async {
+    final m = await said('oops');
+    await chat.unsend(m.id);
+    await settle();
+    final shown = chat.messages.value.single;
+    expect(shown.unsent, isTrue);
+    expect(shown.content, isA<RemovedMessage>());
+  });
+
   test('a picture\'s size and blurhash survive the json', () {
     const f = ChatFile(remote: 'r', size: 1, type: 'image/png', width: 3, height: 4, blurhash: 'abc');
     final back = ChatFile.parse(f.toJson())!;

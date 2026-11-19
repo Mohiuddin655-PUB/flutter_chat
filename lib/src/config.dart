@@ -19,6 +19,7 @@ import 'limits.dart';
 
 /// Everything the package works with, given once to [Messaging.init]; a delegate not given is the in-memory default.
 class MessagingConfig {
+  /// Every delegate the package uses; each one left out is the in-memory default.
   MessagingConfig({
     ChatRemote? remote,
     ChatFiles? files,
@@ -49,8 +50,11 @@ class MessagingConfig {
   /// What this phone keeps.
   final ChatLocal local;
 
+  /// Tells the user about messages and uploads, and schedules the background job.
   final ChatNotifier notifier;
+  /// Who blocked whom.
   final ChatBlocks blocks;
+  /// Where reports go.
   final ChatReports reports;
 
   /// Steps every message and event passes, in this order.
@@ -59,6 +63,7 @@ class MessagingConfig {
   /// Chats that aren't on [remote] (an AI character's, a live chat's).
   final List<ChatExtension> extensions;
 
+  /// How long, how many and how often.
   final ChatLimits limits;
 
   /// Who is signed in: given, the package logs them in and out itself (else the app calls login and logout).

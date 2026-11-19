@@ -1,7 +1,14 @@
 part of 'messaging.dart';
 
-/// Blocks, reports, search and wiping an account's chats, on [Messaging].
-extension MessagingPeople on Messaging {
+/// [Messaging]'s blocks, reports, search and wiping an account's chats.
+mixin _MessagingPeople {
+  ChatSession? get _session;
+  MessagingConfig get _config;
+  Inbox get _inbox;
+  abstract Outbox? _outbox;
+  void _follow(Outbox outbox);
+  Future<void> logout();
+
   /// [userId] blocked; the user's thread with them ends.
   Future<ChatResult<void>> block(String userId) async {
     final s = _session;
@@ -65,10 +72,14 @@ extension MessagingPeople on Messaging {
     if (server) {
       final remote = threadId == null ? _config.remote : _config.remoteOf(threadId);
       final found = await guard<List<Message>>(_config, 'search', () => remote.search(s.uid, text, threadId: threadId, limit: limit));
-      if (found case ChatOk(:final value)) return ChatOk([for (final m in value) ?await s.receive(m)]);
+      final now = DateTime.now();
+      if (found case ChatOk(:final value)) return ChatOk([for (final m in value) if (await s.receive(m) case final open? when open.searchable(now)) open]);
       return found;
     }
-    return guard(_config, 'search', () async => ChatOk(await _config.local.search(s.uid, text, threadId: threadId, limit: limit)));
+    return guard(_config, 'search', () async {
+      final now = DateTime.now();
+      return ChatOk([for (final m in await _config.local.search(s.uid, text, threadId: threadId, limit: limit)) if (m.searchable(now)) m]);
+    });
   }
 
   /// Every chat of the user gone (their account is going): the server's, the files, and this phone's copy.

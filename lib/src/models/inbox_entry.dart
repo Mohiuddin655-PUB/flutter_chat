@@ -6,6 +6,7 @@ import 'chat_thread.dart';
 /// message ([seq], [at], [from], [preview]), how far the user read ([readSeq]) and how far the others saw the user's
 /// ([seenSeq]), how many the user hasn't seen ([unread]), and whether it is [closed].
 class InboxEntry {
+  /// Chat [threadId]'s row.
   const InboxEntry({
     required this.threadId,
     required this.kind,
@@ -22,17 +23,29 @@ class InboxEntry {
     this.person,
   });
 
+  /// The chat.
   final String threadId;
+  /// A thread or a group.
   final ChatKind kind;
+  /// When its last message came.
   final DateTime at;
+  /// The other person, in a thread.
   final String? partner;
+  /// A group's name.
   final String title;
+  /// Its last message's seq.
   final int seq;
+  /// How far the user read (a seq).
   final int readSeq;
+  /// How far the others saw the user's messages (a seq).
   final int seenSeq;
+  /// Who sent the last message.
   final String from;
+  /// The last message, short (empty for a disappearing one).
   final String preview;
+  /// Messages the user hasn't read.
   final int unread;
+  /// Closed: nothing can be written in it again.
   final bool closed;
 
   /// Its partner as the app's ChatPeople tells (never kept: the inbox adds it).
@@ -41,6 +54,7 @@ class InboxEntry {
   /// The user's last message has been seen by the others.
   bool seenBy(String me) => from == me && seenSeq >= seq && seq > 0;
 
+  /// The same row with what is given changed.
   InboxEntry copyWith({int? unread, int? readSeq, int? seenSeq, bool? closed, ChatPerson? person}) => InboxEntry(
     threadId: threadId,
     kind: kind,
@@ -57,6 +71,7 @@ class InboxEntry {
     person: person ?? this.person,
   );
 
+  /// As the server keeps it (its thread is the key).
   Map<String, Object?> toJson() => {
     'kind': kind.name,
     'at': at.millisecondsSinceEpoch,

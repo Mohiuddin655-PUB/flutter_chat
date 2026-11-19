@@ -19,17 +19,20 @@ class MemoryLive {
     _changes.add(null);
   }
 
+  /// [uid] typing in [threadId], or stopped.
   void typing(String threadId, String uid, bool on) {
     final set = _typing[threadId] ??= {};
     on ? set.add(uid) : set.remove(uid);
     _changes.add(null);
   }
 
+  /// [uid] here, or gone (now).
   void presence(String uid, bool online) {
     _presence[uid] = ChatPresence(online: online, lastSeen: DateTime.now());
     _changes.add(null);
   }
 
+  /// Everything of [threadId] dropped.
   void forget(String threadId) {
     _receipts.remove(threadId);
     _typing.remove(threadId);
@@ -44,12 +47,18 @@ class MemoryLive {
         sub = _changes.stream.listen((_) => out.add(read()));
         out.add(read());
       },
-      onCancel: () => sub?.cancel(),
+      onCancel: () async {
+        await sub?.cancel();
+        await out.close();
+      },
     );
     return out.stream;
   }
 
+  /// Every member's receipt in [threadId].
   Map<String, ChatReceipt> receiptsOf(String threadId) => {...?_receipts[threadId]};
+  /// Who is typing in [threadId].
   Set<String> typingIn(String threadId) => {...?_typing[threadId]};
+  /// Whether each of [ids] is here, and when they last were.
   Map<String, ChatPresence> presenceOf(List<String> ids) => {for (final id in ids) id: _presence[id] ?? const ChatPresence()};
 }

@@ -52,6 +52,7 @@ sealed class MessageContent {
       UnsendMessage.name => UnsendMessage._parse(value),
       ReactionMessage.name => ReactionMessage._parse(value),
       PinMessage.name => PinMessage._parse(value),
+      RemovedMessage.name => const RemovedMessage(),
       SealedMessage.name => SealedMessage._parse(value),
       _ => null,
     };
@@ -67,10 +68,14 @@ List<ChatFile>? _files(Object? value, bool local) {
 
 bool _secs(Object? value) => value is int && value >= 0;
 
+/// Words, naming some people.
 final class TextMessage extends MessageContent {
+  /// [text], naming [mentions].
   const TextMessage(this.text, {this.mentions = const []});
 
+  /// Its kind in the JSON.
   static const name = 'text';
+  /// The words.
   final String text;
 
   /// The people it names (their ids), so they may be told.
@@ -85,18 +90,23 @@ final class TextMessage extends MessageContent {
   @override
   Map<String, Object?> toJson({bool local = false}) => {'kind': name, 'text': text, if (mentions.isNotEmpty) 'mentions': mentions};
 
-  static TextMessage? _parse(Map value) {
-    final text = value['text'], mentions = value['mentions'] ?? const [];
+  static TextMessage? _parse(Map<Object?, Object?> value) {
+    final text = value['text'], mentions = value['mentions'] ?? const <Object?>[];
     if (text is! String || mentions is! List || mentions.any((m) => m is! String)) return null;
     return TextMessage(text, mentions: mentions.cast<String>());
   }
 }
 
+/// Pictures, with a caption.
 final class ImageMessage extends MessageContent {
+  /// [images], with [text] under them.
   const ImageMessage(this.images, {this.text = ''});
 
+  /// Its kind in the JSON.
   static const name = 'image';
+  /// The pictures.
   final List<ChatFile> images;
+  /// The caption.
   final String text;
 
   @override
@@ -112,17 +122,22 @@ final class ImageMessage extends MessageContent {
   @override
   Map<String, Object?> toJson({bool local = false}) => {'kind': name, 'images': [for (final f in images) f.toJson(local: local)], if (text.isNotEmpty) 'text': text};
 
-  static ImageMessage? _parse(Map value, bool local) {
+  static ImageMessage? _parse(Map<Object?, Object?> value, bool local) {
     final images = _files(value['images'], local), text = value['text'] ?? '';
     return images != null && text is String ? ImageMessage(images, text: text) : null;
   }
 }
 
+/// A voice clip.
 final class AudioMessage extends MessageContent {
+  /// [clip], [secs] long.
   const AudioMessage(this.clip, {required this.secs});
 
+  /// Its kind in the JSON.
   static const name = 'audio';
+  /// The clip.
   final ChatFile clip;
+  /// How long it is, in seconds.
   final int secs;
 
   @override
@@ -136,19 +151,26 @@ final class AudioMessage extends MessageContent {
   @override
   Map<String, Object?> toJson({bool local = false}) => {'kind': name, 'clip': clip.toJson(local: local), 'secs': secs};
 
-  static AudioMessage? _parse(Map value, bool local) {
+  static AudioMessage? _parse(Map<Object?, Object?> value, bool local) {
     final clip = ChatFile.parse(value['clip'], local: local), secs = value['secs'];
     return clip != null && _secs(secs) ? AudioMessage(clip, secs: secs as int) : null;
   }
 }
 
+/// A video, with a still and a caption.
 final class VideoMessage extends MessageContent {
+  /// [clip], [secs] long, shown as [thumb] before it plays.
   const VideoMessage(this.clip, {required this.secs, this.thumb, this.text = ''});
 
+  /// Its kind in the JSON.
   static const name = 'video';
+  /// The video.
   final ChatFile clip;
+  /// A still to show before it plays.
   final ChatFile? thumb;
+  /// How long it is, in seconds.
   final int secs;
+  /// The caption.
   final String text;
 
   @override
@@ -164,7 +186,7 @@ final class VideoMessage extends MessageContent {
   @override
   Map<String, Object?> toJson({bool local = false}) => {'kind': name, 'clip': clip.toJson(local: local), 'thumb': ?thumb?.toJson(local: local), 'secs': secs, if (text.isNotEmpty) 'text': text};
 
-  static VideoMessage? _parse(Map value, bool local) {
+  static VideoMessage? _parse(Map<Object?, Object?> value, bool local) {
     final clip = ChatFile.parse(value['clip'], local: local), secs = value['secs'], text = value['text'] ?? '';
     final thumb = value['thumb'] == null ? null : ChatFile.parse(value['thumb'], local: local);
     if (clip == null || !_secs(secs) || text is! String || (value['thumb'] != null && thumb == null)) return null;
@@ -172,11 +194,16 @@ final class VideoMessage extends MessageContent {
   }
 }
 
+/// A link, with words.
 final class LinkMessage extends MessageContent {
+  /// [url], with [text].
   const LinkMessage(this.url, {this.text = ''});
 
+  /// Its kind in the JSON.
   static const name = 'link';
+  /// The address.
   final String url;
+  /// The words with it.
   final String text;
 
   @override
@@ -190,7 +217,7 @@ final class LinkMessage extends MessageContent {
   @override
   Map<String, Object?> toJson({bool local = false}) => {'kind': name, 'url': url, if (text.isNotEmpty) 'text': text};
 
-  static LinkMessage? _parse(Map value) {
+  static LinkMessage? _parse(Map<Object?, Object?> value) {
     final url = value['url'], text = value['text'] ?? '';
     return url is String && text is String ? LinkMessage(url, text: text) : null;
   }
@@ -199,11 +226,16 @@ final class LinkMessage extends MessageContent {
 /// An app's own kind ([type]), with plain values only ([data]: strings, numbers, booleans, lists and maps of them);
 /// the package keeps it as it is and the app shows it.
 final class CustomMessage extends MessageContent {
+  /// The app's own kind [type], holding [data], shown elsewhere as [text].
   const CustomMessage(this.type, this.data, {this.text = ''});
 
+  /// Its kind in the JSON.
   static const name = 'custom';
+  /// The app's own kind.
   final String type;
+  /// What it holds (JSON).
   final Map<String, Object?> data;
+  /// What other apps or a preview show.
   final String text;
 
   @override
@@ -215,7 +247,7 @@ final class CustomMessage extends MessageContent {
   @override
   Map<String, Object?> toJson({bool local = false}) => {'kind': name, 'type': type, 'data': data, if (text.isNotEmpty) 'text': text};
 
-  static CustomMessage? _parse(Map value) {
+  static CustomMessage? _parse(Map<Object?, Object?> value) {
     final type = value['type'], data = value['data'], text = value['text'] ?? '';
     if (type is! String || data is! Map || text is! String) return null;
     return CustomMessage(type, Map<String, Object?>.from(data), text: text);

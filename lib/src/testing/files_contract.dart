@@ -9,12 +9,16 @@ import '../models/chat_file.dart';
 
 /// Two members of a chat and someone outside it, each with their own [ChatFiles], and a file on this phone to send.
 class FilesContract {
+  /// A chat's two [members] and an [outsider], each with their own files.
   const FilesContract({required this.threadId, required this.members, required this.outsider, required this.filesOf, required this.sample, this.secured = true});
 
   /// A chat the members are in (the files' rules read it).
   final String threadId;
+  /// The chat's two members.
   final List<String> members;
+  /// Someone not in the chat.
   final String outsider;
+  /// A user's own files, signed in as them.
   final ChatFiles Function(String user) filesOf;
 
   /// A file on this phone (a small one).

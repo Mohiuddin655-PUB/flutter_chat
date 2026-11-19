@@ -6,18 +6,27 @@ import 'message.dart';
 /// it goes to, which files are up, how many tries it has had, and why the server refused it ([failure]: it waits
 /// for a retry, never goes by itself).
 class OutboxItem {
+  /// [message] waiting to go to [members].
   const OutboxItem({required this.message, required this.members, this.up = const {}, this.tries = 0, this.failure});
 
+  /// The message.
   final Message message;
+  /// Who is in its chat (its files' readers).
   final List<String> members;
+  /// Which of its files are up already.
   final Set<int> up;
+  /// How many times it couldn't reach the server.
   final int tries;
+  /// Why the server refused it; null while it waits.
   final ChatFailure? failure;
 
+  /// Its message's id.
   String get id => message.id;
 
+  /// Whether it still goes (not refused).
   bool get waiting => failure == null;
 
+  /// The same item with what is given changed; [retry] waits again.
   OutboxItem copyWith({Message? message, Set<int>? up, int? tries, ChatFailure? failure, bool retry = false}) => OutboxItem(
     message: message ?? this.message,
     members: members,
@@ -26,6 +35,7 @@ class OutboxItem {
     failure: retry ? null : failure ?? this.failure,
   );
 
+  /// As this phone keeps it.
   Map<String, Object?> toJson() => {
     'threadId': message.threadId,
     'members': members,

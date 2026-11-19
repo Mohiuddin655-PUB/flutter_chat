@@ -17,6 +17,7 @@ import 'session.dart';
 /// message. Offline it waits and tries again, later less often; refused, it stays as failed until the user tries it
 /// again or drops it.
 class Outbox {
+  /// The signed-in user's outbox.
   Outbox(this._s);
 
   final ChatSession _s;
@@ -29,6 +30,7 @@ class Outbox {
 
   /// Each message the server took, with its seq.
   final _sent = StreamController<Message>.broadcast();
+  /// Each message the server took, with its seq.
   Stream<Message> get sent => _sent.stream;
 
   /// Seconds before each try again while offline.
@@ -44,6 +46,7 @@ class Outbox {
   bool _rerun = false;
   bool _closed = false;
 
+  /// What this phone kept loaded, then sent in turn.
   Future<void> start() async {
     items.value = await _s.config.local.outbox(_s.uid);
     _changed();
@@ -78,6 +81,7 @@ class Outbox {
     await quietly(_s.config, 'outbox cancel', () => _s.config.files.cancel(item.message.threadId, id));
   }
 
+  /// Stops sending: every waiting call says it is queued.
   void close() {
     _closed = true;
     _timer?.cancel();
@@ -94,7 +98,7 @@ class Outbox {
   Future<bool> _lease() async {
     try {
       return await _s.config.local.lease(_s.uid, _s.config.runner, until: DateTime.now().add(_hold));
-    } catch (error, stack) {
+    } on Object catch (error, stack) {
       tell(_s.config, error, stack, 'outbox lease');
       return false;
     }
@@ -181,7 +185,7 @@ class Outbox {
       // Sealed only for the server: the phone keeps it open.
       final sealed = await _s.seal(message, current.members);
       result = await guard<Message>(_s.config, 'outbox send', () => _s.config.remoteOf(message.threadId).send(sealed, current.members));
-    } catch (error, stack) {
+    } on Object catch (error, stack) {
       tell(_s.config, error, stack, 'seal');
       return _failed(current, ChatFailure.unknown);
     }

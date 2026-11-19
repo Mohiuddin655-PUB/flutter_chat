@@ -5,6 +5,7 @@ import '../models/outbox_item.dart';
 
 /// The phone's notifications and background work. Each does nothing unless the app gives its own.
 abstract class ChatNotifier {
+  /// For subclasses.
   const ChatNotifier();
 
   /// [count] messages wait to go (0: none): the app may show an uploads notification.
