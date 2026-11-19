@@ -1,0 +1,161 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import 'core/guard.dart';
+import 'core/session.dart';
+import 'delegates/chat_remote.dart';
+import 'models/chat_thread.dart';
+import 'models/inbox_entry.dart';
+import 'models/inbox_marks.dart';
+
+/// The signed-in user's chats, made by [Messaging]: what this phone kept at once, then the server's newest rows as
+/// they change (more as the list scrolls), with the extensions' rows merged in; pinned first, then the newest; rows
+/// with someone blocked, and hidden ones, left out (a hidden one comes back with its next message).
+class Inbox {
+  Inbox(this._s);
+
+  final ChatSession? _s;
+
+  final _chats = ValueNotifier<List<InboxEntry>>(const []);
+  final _unread = ValueNotifier<int>(0);
+  final _marks = ValueNotifier<InboxMarks>(const InboxMarks());
+
+  /// The rows to show.
+  ValueListenable<List<InboxEntry>> get chats => _chats;
+
+  /// How many chats have something the user hasn't seen (or flagged), not counting muted ones.
+  ValueListenable<int> get unread => _unread;
+
+  /// What the user set on their rows (pinned, muted, flagged, hidden).
+  ValueListenable<InboxMarks> get marks => _marks;
+
+  /// Rows by thread, as the servers last gave them (the app's server, then each extension).
+  final _rows = <ChatRemote, Map<String, InboxEntry>>{};
+  final _subs = <StreamSubscription<List<InboxEntry>>>[];
+  Set<String> _blocked = const {};
+  int _window = 0;
+  bool _full = false;
+  Timer? _again;
+
+  /// Called by [Messaging] when a row changes (an open chat follows its row).
+  void Function(InboxEntry row)? onRow;
+
+  InboxEntry? row(String threadId) => _chats.value.where((r) => r.threadId == threadId).firstOrNull ?? _find(threadId);
+
+  InboxEntry? _find(String threadId) {
+    for (final rows in _rows.values) {
+      if (rows[threadId] case final row?) return row;
+    }
+    return null;
+  }
+
+  Future<void> start() async {
+    final s = _s;
+    if (s == null) return;
+    _window = s.config.limits.inbox;
+    _marks.value = await s.config.local.marks(s.uid);
+    _rows[s.config.remote] = {for (final r in await s.config.local.inbox(s.uid)) r.threadId: r};
+    await _show();
+    _listen();
+  }
+
+  void _listen() {
+    final s = _s;
+    if (s == null || s.ended) return;
+    for (final sub in _subs) {
+      unawaited(sub.cancel());
+    }
+    _subs.clear();
+    for (final remote in [s.config.remote, for (final e in s.config.extensions) e.remote]) {
+      _subs.add(remote.watchInbox(s.uid, limit: _window).listen((rows) => unawaited(_heard(remote, rows)), onError: (Object e, StackTrace st) {
+        tell(s.config, e, st, 'inbox watch');
+        _again?.cancel();
+        _again = Timer(const Duration(seconds: 5), _listen);
+      }));
+    }
+  }
+
+  Future<void> _heard(ChatRemote remote, List<InboxEntry> rows) async {
+    final s = _s;
+    if (s == null || s.ended) return;
+    final before = _rows[remote] ?? const {};
+    if (remote == s.config.remote) _full = rows.length < _window;
+    // A hidden row comes back with its next message.
+    final back = {for (final r in rows) if (_marks.value.hidden.contains(r.threadId) && r.seq > (before[r.threadId]?.seq ?? r.seq)) r.threadId};
+    if (back.isNotEmpty) await _mark(_marks.value.copyWith(hidden: {..._marks.value.hidden}..removeAll(back)));
+    _rows[remote] = {...before, for (final r in rows) r.threadId: r};
+    for (final r in rows) {
+      if (before[r.threadId] != r) onRow?.call(r);
+    }
+    if (remote == s.config.remote) await quietly(s.config, 'inbox save', () => s.config.local.saveInbox(s.uid, [..._rows[remote]!.values]));
+    await _show();
+  }
+
+  Future<void> _show() async {
+    final s = _s;
+    if (s == null) return;
+    final all = [for (final rows in _rows.values) ...rows.values];
+    final partners = {for (final r in all) ?r.partner};
+    try {
+      _blocked = await s.config.blocks.among(s.uid, partners);
+    } catch (error, stack) {
+      tell(s.config, error, stack, 'inbox blocks');
+    }
+    final marks = _marks.value, now = DateTime.now();
+    final shown = [
+      for (final r in all)
+        if (!marks.hidden.contains(r.threadId) && !(r.kind == ChatKind.thread && _blocked.contains(r.partner))) r,
+    ]..sort((a, b) {
+      final pinned = (marks.pinned.contains(b.threadId) ? 1 : 0) - (marks.pinned.contains(a.threadId) ? 1 : 0);
+      return pinned != 0 ? pinned : b.at.compareTo(a.at);
+    });
+    _chats.value = shown;
+    _unread.value = shown.where((r) => (r.unread > 0 || marks.flagged.contains(r.threadId)) && !marks.isMuted(r.threadId, now)).length;
+  }
+
+  /// The next older rows; false when there are no more.
+  Future<bool> more() async {
+    final s = _s;
+    if (s == null || _full) return false;
+    _window += s.config.limits.inbox;
+    _listen();
+    return true;
+  }
+
+  /// Everything heard again (after being offline, or a pull to refresh).
+  Future<void> refresh() async {
+    _listen();
+    await _show();
+  }
+
+  Future<void> pin(String id) => _mark(_marks.value.copyWith(pinned: {..._marks.value.pinned, id}));
+  Future<void> unpin(String id) => _mark(_marks.value.copyWith(pinned: {..._marks.value.pinned}..remove(id)));
+
+  /// Muted until [until] (for good when null): no notification, and not counted in [unread].
+  Future<void> mute(String id, {DateTime? until}) => _mark(_marks.value.copyWith(muted: {..._marks.value.muted, id: until}));
+  Future<void> unmute(String id) => _mark(_marks.value.copyWith(muted: {..._marks.value.muted}..remove(id)));
+
+  /// Shown as unread again, until the chat is opened.
+  Future<void> flag(String id) => _mark(_marks.value.copyWith(flagged: {..._marks.value.flagged, id}));
+  Future<void> unflag(String id) => _marks.value.flagged.contains(id) ? _mark(_marks.value.copyWith(flagged: {..._marks.value.flagged}..remove(id))) : Future.value();
+
+  /// Off this user's inbox (nothing on the server), until its next message.
+  Future<void> hide(String id) => _mark(_marks.value.copyWith(hidden: {..._marks.value.hidden, id}));
+
+  Future<void> _mark(InboxMarks marks) async {
+    final s = _s;
+    if (s == null) return;
+    _marks.value = marks;
+    await quietly(s.config, 'inbox marks', () => s.config.local.saveMarks(s.uid, marks));
+    await _show();
+  }
+
+  void close() {
+    _again?.cancel();
+    for (final sub in _subs) {
+      unawaited(sub.cancel());
+    }
+    _subs.clear();
+  }
+}

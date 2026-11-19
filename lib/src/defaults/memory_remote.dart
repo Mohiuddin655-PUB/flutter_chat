@@ -48,12 +48,19 @@ class MemoryRemote implements ChatRemote {
       _offline() ?? ChatOk(_slice(_sorted(uid), after, limit));
 
   @override
-  Stream<List<InboxEntry>> watchInbox(String uid, {required int limit}) async* {
+  Stream<List<InboxEntry>> watchInbox(String uid, {required int limit}) {
     final changes = _inboxes.putIfAbsent(uid, StreamController<void>.broadcast).stream;
-    yield _sorted(uid).take(limit).toList();
-    await for (final _ in changes) {
-      yield _sorted(uid).take(limit).toList();
-    }
+    StreamSubscription<void>? sub;
+    late final StreamController<List<InboxEntry>> out;
+    // Changes are heard from the moment it is listened to, so none is missed between the first rows and the next.
+    out = StreamController<List<InboxEntry>>(
+      onListen: () {
+        sub = changes.listen((_) => out.add(_sorted(uid).take(limit).toList()));
+        out.add(_sorted(uid).take(limit).toList());
+      },
+      onCancel: () => sub?.cancel(),
+    );
+    return out.stream;
   }
 
   @override

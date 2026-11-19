@@ -4,6 +4,7 @@
 /// [ChatExtension]), with an in-memory default for each.
 library;
 
+export 'src/chat.dart';
 export 'src/config.dart';
 export 'src/defaults/memory_blocks.dart';
 export 'src/defaults/memory_files.dart';
@@ -20,6 +21,7 @@ export 'src/delegates/chat_notifier.dart';
 export 'src/delegates/chat_remote.dart';
 export 'src/delegates/chat_reports.dart';
 export 'src/ids.dart';
+export 'src/inbox.dart';
 export 'src/limits.dart';
 export 'src/messaging.dart';
 export 'src/models/chat_event.dart';

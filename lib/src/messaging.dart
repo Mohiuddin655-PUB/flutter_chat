@@ -1,19 +1,239 @@
-import 'config.dart';
+import 'dart:async';
 
-/// The one way in: the app calls [init] once; everything else is made by the package.
+import 'package:flutter/foundation.dart';
+
+import 'chat.dart';
+import 'config.dart';
+import 'core/guard.dart';
+import 'core/outbox.dart';
+import 'core/session.dart';
+import 'ids.dart';
+import 'inbox.dart';
+import 'models/chat_event.dart';
+import 'models/chat_failure.dart';
+import 'models/chat_page.dart';
+import 'models/chat_report.dart';
+import 'models/chat_result.dart';
+import 'models/chat_start.dart';
+import 'models/chat_thread.dart';
+
+/// The one way in: the app calls [init] once, then [login]; the inbox and each chat are made by the package.
 class Messaging {
   Messaging._();
 
   static final i = Messaging._();
 
-  MessagingConfig? _config;
+  MessagingConfig _config = MessagingConfig();
+  ChatSession? _session;
+  Outbox? _outbox;
+  Inbox _inbox = Inbox(null);
+  final _events = StreamController<ChatEvent>.broadcast();
+  final _stack = ValueNotifier<List<Chat>>(const []);
 
-  /// Whether [init] has been called.
-  bool get ready => _config != null;
+  /// Closed chats kept for their next open, the least used first.
+  final _kept = <String, Chat>{};
 
-  /// What [init] was given; the in-memory defaults before it.
-  MessagingConfig get config => _config ??= MessagingConfig();
+  MessagingConfig get config => _config;
 
-  /// Sets the package up with [config]; a second call replaces it.
-  void init(MessagingConfig config) => _config = config;
+  /// The signed-in user's id, or null.
+  String? get user => _session?.uid;
+
+  /// The signed-in user's inbox (an empty one when nobody is).
+  Inbox get inbox => _inbox;
+
+  /// The open chats, the one the user sees last.
+  ValueListenable<List<Chat>> get stack => _stack;
+
+  /// The chat the user sees, or null.
+  Chat? get top => _stack.value.lastOrNull;
+
+  /// What happens, for the app's analytics and sounds.
+  Stream<ChatEvent> get events => _events.stream;
+
+  /// Sets the package up with [config]; once, before [login] (a second call signs out first).
+  Future<void> init(MessagingConfig config) async {
+    if (_session != null) await logout();
+    _config = config;
+  }
+
+  /// [userId]'s inbox and outbox started; another user signed in before is signed out first.
+  Future<ChatResult<void>> login(String userId) async {
+    if (!ChatIds.valid(userId)) return const ChatFailed(ChatFailure.invalid);
+    if (_session?.uid == userId) return const ChatOk(null);
+    await logout();
+    final s = _session = ChatSession(userId, _config, _events);
+    final outbox = _outbox = Outbox(s);
+    _inbox = Inbox(s)..onRow = (row) => _chatOf(row.threadId)?.follow(row);
+    await _inbox.start();
+    await outbox.start();
+    return const ChatOk(null);
+  }
+
+  /// Everything of the user dropped from memory (this phone's copy stays for their next login).
+  Future<void> logout() async {
+    final s = _session;
+    if (s == null) return;
+    s.ended = true;
+    for (final chat in [..._stack.value, ..._kept.values]) {
+      chat.pause();
+    }
+    _stack.value = const [];
+    _kept.clear();
+    _inbox.close();
+    _inbox = Inbox(null);
+    _outbox?.close();
+    _outbox = null;
+    _session = null;
+  }
+
+  Future<void> dispose() async {
+    await logout();
+    await _events.close();
+  }
+
+  /// The connection is back (or the app came to the front): what waits goes now, and the inbox hears everything again.
+  Future<void> wake() async {
+    if (_session == null) return;
+    _outbox?.wake();
+    await _inbox.refresh();
+  }
+
+  Chat? _chatOf(String threadId) => _stack.value.where((c) => c.id == threadId).firstOrNull ?? _kept[threadId];
+
+  /// A [Thread] (the user's one chat with someone, found or made) or a [Group] (a new one), opened.
+  Future<ChatResult<Chat>> start(ChatStart start) async {
+    final s = _session;
+    if (s == null) return const ChatFailed(ChatFailure.signedOut);
+    final made = switch (start) {
+      Thread(:final user) when ChatIds.valid(user) && user != s.uid => await guard<ChatThread>(_config, 'start', () => _config.remote.pair(s.uid, user)),
+      Group(:final members, :final title) when members.every(ChatIds.valid) && title.length <= _config.limits.title => await guard<ChatThread>(
+        _config,
+        'start',
+        () => _config.remote.group(s.uid, members, title: title),
+      ),
+      _ => const ChatFailed<ChatThread>(ChatFailure.invalid),
+    };
+    if (made case ChatFailed(:final failure)) return ChatFailed(failure);
+    final thread = (made as ChatOk<ChatThread>).value;
+    s.emit(ChatEvent(ChatEventKind.started, threadId: thread.id));
+    return _open(s, thread);
+  }
+
+  /// The chat [id] opened and put on top of the stack (already open: moved to the top).
+  Future<ChatResult<Chat>> open(String id) async {
+    final s = _session;
+    if (s == null) return const ChatFailed(ChatFailure.signedOut);
+    if (!ChatIds.valid(id)) return const ChatFailed(ChatFailure.invalid);
+    final known = _chatOf(id);
+    if (known != null) return _open(s, known.info.value);
+    final row = _inbox.row(id);
+    final partner = row?.partner;
+    if (row != null && row.kind == ChatKind.thread && partner != null) {
+      // A thread's members are in its row: nothing read.
+      return _open(s, ChatThread(id: id, kind: ChatKind.thread, members: [s.uid, partner]..sort(), at: row.at, closed: row.closed, seq: row.seq));
+    }
+    final found = await guard<ChatThread>(_config, 'open', () => _config.remoteOf(id).thread(id));
+    if (found case ChatFailed(:final failure)) return ChatFailed(failure);
+    return _open(s, (found as ChatOk<ChatThread>).value);
+  }
+
+  Future<ChatResult<Chat>> _open(ChatSession s, ChatThread thread) async {
+    final onStack = _stack.value.where((c) => c.id == thread.id).firstOrNull;
+    final chat = onStack ?? _kept.remove(thread.id) ?? Chat(s, _outbox!, thread, onReport: report);
+    chat.muted = () => _inbox.marks.value.isMuted(chat.id, DateTime.now());
+    if (onStack == null) await chat.resume(_inbox.row(thread.id));
+    final below = top;
+    _stack.value = [..._stack.value.where((c) => c != chat), chat];
+    if (below != chat) below?.top = false;
+    chat.top = true;
+    unawaited(_inbox.unflag(chat.id));
+    s.emit(ChatEvent(ChatEventKind.opened, threadId: chat.id));
+    return ChatOk(chat);
+  }
+
+  /// [chat] taken off the stack (only on this phone); the one under it is seen again.
+  void close(Chat chat) {
+    if (!_stack.value.contains(chat)) return;
+    chat.pause();
+    _stack.value = [..._stack.value.where((c) => c != chat)];
+    _kept[chat.id] = chat;
+    while (_kept.length > _config.limits.open) {
+      _kept.remove(_kept.keys.first);
+    }
+    top?.top = true;
+    _session?.emit(ChatEvent(ChatEventKind.closed, threadId: chat.id));
+  }
+
+  /// [userId] blocked; the user's thread with them ends.
+  Future<ChatResult<void>> block(String userId) async {
+    final s = _session;
+    if (s == null) return const ChatFailed(ChatFailure.signedOut);
+    if (!ChatIds.valid(userId) || userId == s.uid) return const ChatFailed(ChatFailure.invalid);
+    final done = await guard<void>(_config, 'block', () => _config.blocks.block(s.uid, userId));
+    if (!done.ok) return done;
+    final rows = _inbox.chats.value.where((r) => r.kind == ChatKind.thread && r.partner == userId);
+    for (final row in [...rows]) {
+      await guard<void>(_config, 'block close', () => _config.remoteOf(row.threadId).close(row.threadId, s.uid));
+    }
+    s.emit(const ChatEvent(ChatEventKind.blocked));
+    await _inbox.refresh();
+    return done;
+  }
+
+  /// [userId] unblocked; a chat that ended stays ended.
+  Future<ChatResult<void>> unblock(String userId) async {
+    final s = _session;
+    if (s == null) return const ChatFailed(ChatFailure.signedOut);
+    final done = await guard<void>(_config, 'unblock', () => _config.blocks.unblock(s.uid, userId));
+    if (done.ok) {
+      s.emit(const ChatEvent(ChatEventKind.unblocked));
+      await _inbox.refresh();
+    }
+    return done;
+  }
+
+  /// The people the user blocked, the newest first, [ChatLimits.blocks] at a time.
+  Future<ChatResult<ChatPage<String>>> blocks({String? after}) async {
+    final s = _session;
+    if (s == null) return const ChatFailed(ChatFailure.signedOut);
+    return guard(_config, 'blocks', () => _config.blocks.blocks(s.uid, after: after, limit: _config.limits.blocks));
+  }
+
+  /// Each of [reports] sent, in order; one result for each (one failing doesn't stop the others).
+  Future<List<ChatResult<void>>> report(List<ChatReportBase> reports) async {
+    final s = _session;
+    if (s == null) return [for (final _ in reports) const ChatFailed<void>(ChatFailure.signedOut)];
+    final limits = _config.limits;
+    return [
+      for (final r in reports)
+        if (!ChatIds.valid(r.threadId) || r.reasons.isEmpty || r.reasons.length > limits.reasons || r.note.length > limits.note)
+          const ChatFailed<void>(ChatFailure.invalid)
+        else
+          await guard<void>(_config, 'report', () async {
+            final sent = await _config.reports.send(s.uid, r);
+            if (sent.ok) s.emit(ChatEvent(ChatEventKind.reported, threadId: r.threadId));
+            return sent;
+          }),
+    ];
+  }
+
+  /// Every chat of the user gone (their account is going): the server's, the files, and this phone's copy.
+  Future<ChatResult<void>> wipe() async {
+    final s = _session;
+    if (s == null) return const ChatFailed(ChatFailure.signedOut);
+    final threads = [for (final r in _inbox.chats.value) r.threadId];
+    _outbox?.close();
+    for (final id in threads) {
+      await quietly(_config, 'wipe files', () => _config.files.wipe(id));
+    }
+    final done = await guard<void>(_config, 'wipe', () => _config.remote.wipe(s.uid));
+    if (!done.ok) {
+      // Not gone: what waited goes on.
+      await (_outbox = Outbox(s)).start();
+      return done;
+    }
+    await quietly(_config, 'wipe local', () => _config.local.clear(s.uid));
+    await logout();
+    return done;
+  }
 }
