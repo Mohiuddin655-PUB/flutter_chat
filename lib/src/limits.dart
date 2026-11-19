@@ -12,6 +12,7 @@ class ChatLimits {
     this.uploads = 1,
     this.found = 50,
     this.mentions = 50,
+    this.sealed = 65536,
     this.title = 100,
     this.reasons = 10,
     this.note = 1000,
@@ -34,6 +35,9 @@ class ChatLimits {
   final int inbox;
   final int members;
   final int blocks;
+
+  /// Characters a sealed message's data takes at most.
+  final int sealed;
 
   /// People one message names at most.
   final int mentions;

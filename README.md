@@ -34,6 +34,11 @@ Messages are `TextMessage` (with mentions), `ImageMessage`, `AudioMessage`, `Vid
 `send(…, root: id)` and `chat.replies(id)`. Live: `chat.receipts` (each member's delivered and seen),
 `chat.typing` and `chat.type()`, `Messaging.i.online()`, `offline()` and `presence(ids)`.
 
+## End-to-end encryption
+
+Give `MessagingConfig(cipher: MyCipher())`, your own `ChatCipher` (your keys and scheme): a covered chat's
+messages reach the server only as `SealedMessage`s. Encrypt files in your `ChatFiles` if you need them sealed too.
+
 ## Pushes
 
 Your server sends a push when a message is kept, with `ChatPush(...).toData()` as its data (which chat, which

@@ -13,6 +13,7 @@ export 'src/defaults/memory_remote.dart';
 export 'src/defaults/memory_reports.dart';
 export 'src/defaults/silent_notifier.dart';
 export 'src/delegates/chat_blocks.dart';
+export 'src/delegates/chat_cipher.dart';
 export 'src/delegates/chat_extension.dart';
 export 'src/delegates/chat_files.dart';
 export 'src/delegates/chat_local.dart';

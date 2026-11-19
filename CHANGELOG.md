@@ -1,3 +1,11 @@
+## 0.7.0
+
+- End-to-end encryption hook: MessagingConfig.cipher (an app's ChatCipher). A covered chat's messages are sealed
+  just before they go (SealedMessage: the server reads no words, only whether it is a silent event) and opened as
+  they come; one that can't be opened stays sealed. The phone keeps them open (search works).
+- ChatLimits.sealed.
+- The user's own sent message shows in the chat at once, never missing between the outbox and the chat.
+
 ## 0.6.0
 
 - Pushes: Messaging.i.token (this phone's push address, dropped at logout) and Messaging.i.push (a push's message

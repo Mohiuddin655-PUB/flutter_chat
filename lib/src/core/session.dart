@@ -30,6 +30,29 @@ class ChatSession {
   /// Whether every middleware lets the others see what the user read in [threadId].
   bool receipts(String threadId) => config.middleware.every((m) => m.receipts(threadId));
 
+  /// [message] opened (when sealed and the cipher can), then through every middleware's onReceive; null when one
+  /// left it out.
+  Future<Message?> receive(Message message) async => received(await unseal(message));
+
+  Future<Message> unseal(Message message) async {
+    final content = message.content, cipher = config.cipher;
+    if (content is! SealedMessage || cipher == null) return message;
+    try {
+      final opened = await cipher.open(message.threadId, content);
+      return opened == null ? message : message.copyWith(content: opened);
+    } catch (error, stack) {
+      tell(config, error, stack, 'unseal');
+      return message;
+    }
+  }
+
+  /// [message] as the server gets it: sealed when the cipher covers its chat.
+  Future<Message> seal(Message message, List<String> members) async {
+    final cipher = config.cipher;
+    if (cipher == null || !cipher.covers(message.threadId) || message.content is SealedMessage) return message;
+    return message.copyWith(content: await cipher.seal(message.threadId, members, message.content));
+  }
+
   /// [message] through every middleware's onReceive; null when one left it out.
   Message? received(Message message) {
     Message? m = message;

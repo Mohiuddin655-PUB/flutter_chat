@@ -13,7 +13,7 @@ Future<List<Message>> pull(ChatSession s, String threadId, {required int upTo}) 
   while (synced < upTo) {
     final page = await guard<ChatPage<Message>>(s.config, 'push pull', () => remote.since(threadId, synced, limit: s.config.limits.page));
     if (page is! ChatOk<ChatPage<Message>> || page.value.items.isEmpty) break;
-    final fresh = [for (final m in page.value.items) ?s.received(m)];
+    final fresh = [for (final m in page.value.items) ?await s.receive(m)];
     final last = page.value.items.map((m) => m.seq).reduce((a, b) => a > b ? a : b);
     await quietly(s.config, 'push keep', () async {
       await local.saveMessages(s.uid, threadId, fresh);

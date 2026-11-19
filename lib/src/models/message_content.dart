@@ -49,6 +49,7 @@ sealed class MessageContent {
       EditMessage.name => EditMessage._parse(value, limits),
       UnsendMessage.name => UnsendMessage._parse(value),
       ReactionMessage.name => ReactionMessage._parse(value),
+      SealedMessage.name => SealedMessage._parse(value),
       _ => null,
     };
     return content != null && content.fits(limits) ? content : null;
@@ -291,5 +292,33 @@ final class ReactionMessage extends MessageContent {
   static ReactionMessage? _parse(Map value) {
     final target = value['target'], emoji = value['emoji'], add = value['add'] ?? true;
     return target is String && emoji is String && add is bool ? ReactionMessage(target, emoji, add: add) : null;
+  }
+}
+
+/// Words the server can't read (end-to-end encryption): what [ChatCipher] made of a message for its members. Only
+/// [silent] (an event's mark) stays readable, so the server keeps rows and unread right. Shown as it is when it
+/// can't be opened.
+final class SealedMessage extends MessageContent {
+  const SealedMessage(this.scheme, this.data, {this.quiet = false});
+
+  static const name = 'sealed';
+
+  /// The cipher's own name and version, and what it made.
+  final String scheme;
+  final String data;
+  final bool quiet;
+
+  @override
+  String get kind => name;
+  @override
+  bool get silent => quiet;
+  @override
+  bool fits(ChatLimits limits) => scheme.isNotEmpty && data.isNotEmpty && data.length <= limits.sealed;
+  @override
+  Map<String, Object?> toJson({bool local = false}) => {'kind': name, 'scheme': scheme, 'data': data, if (quiet) 'silent': true};
+
+  static SealedMessage? _parse(Map value) {
+    final scheme = value['scheme'], data = value['data'], quiet = value['silent'] ?? false;
+    return scheme is String && data is String && quiet is bool ? SealedMessage(scheme, data, quiet: quiet) : null;
   }
 }

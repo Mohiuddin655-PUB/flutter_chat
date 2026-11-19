@@ -89,7 +89,13 @@ class Chat {
     _synced = await local.synced(_s.uid, id);
     _keep(await local.messages(_s.uid, id, limit: _s.config.limits.page));
     _outbox.items.addListener(_show);
-    _subs.add(_outbox.sent.listen((m) => m.threadId == id ? _heard([m]) : null));
+    _subs.add(_outbox.sent.listen((m) {
+      if (m.threadId != id) return;
+      // The user's own, open already: shown at once (never missing between the outbox and the chat), kept after.
+      _keep([m]);
+      _show();
+      unawaited(_heard([m]));
+    }));
     _show();
     _live.start();
     unawaited(_catchUp().then((_) => _listen()));
@@ -168,7 +174,7 @@ class Chat {
   }
 
   Future<void> _heard(List<Message> messages) async {
-    final fresh = [for (final m in messages) ?_s.received(m)];
+    final fresh = [for (final m in messages) ?await _s.receive(m)];
     _keep(fresh);
     final last = messages.fold(_synced, (seq, m) => m.seq == seq + 1 ? m.seq : seq);
     await quietly(_s.config, 'chat keep', () async {
@@ -218,7 +224,7 @@ class Chat {
     if (!_older) return false;
     final page = await guard<ChatPage<Message>>(_s.config, 'chat before', () => _remote.before(id, oldest, limit: _s.config.limits.page));
     if (page case ChatOk(:final value)) {
-      final fresh = [for (final m in value.items) ?_s.received(m)];
+      final fresh = [for (final m in value.items) ?await _s.receive(m)];
       _keep(fresh);
       await quietly(_s.config, 'chat keep', () => _s.config.local.saveMessages(_s.uid, id, fresh));
       _older = !value.last;

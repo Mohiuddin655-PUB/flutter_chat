@@ -5,6 +5,7 @@ import 'defaults/memory_remote.dart';
 import 'defaults/memory_reports.dart';
 import 'defaults/silent_notifier.dart';
 import 'delegates/chat_blocks.dart';
+import 'delegates/chat_cipher.dart';
 import 'delegates/chat_extension.dart';
 import 'delegates/chat_files.dart';
 import 'delegates/chat_local.dart';
@@ -27,6 +28,7 @@ class MessagingConfig {
     this.extensions = const [],
     this.limits = const ChatLimits(),
     this.runner = 'app',
+    this.cipher,
   }) : remote = remote ?? MemoryRemote(),
        files = files ?? MemoryFiles(),
        local = local ?? MemoryLocal(),
@@ -54,6 +56,9 @@ class MessagingConfig {
   final List<ChatExtension> extensions;
 
   final ChatLimits limits;
+
+  /// End-to-end encryption, when the app gives one.
+  final ChatCipher? cipher;
 
   /// Who sends here ("app", or a background job's own name): only one runner sends an account's outbox at a time.
   final String runner;

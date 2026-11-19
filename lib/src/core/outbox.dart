@@ -176,9 +176,17 @@ class Outbox {
       await _save();
     }
     final message = current.message.copyWith(status: MessageStatus.sent);
-    final result = await guard<Message>(_s.config, 'outbox send', () => _s.config.remoteOf(message.threadId).send(message, current.members));
+    final ChatResult<Message> result;
+    try {
+      // Sealed only for the server: the phone keeps it open.
+      final sealed = await _s.seal(message, current.members);
+      result = await guard<Message>(_s.config, 'outbox send', () => _s.config.remoteOf(message.threadId).send(sealed, current.members));
+    } catch (error, stack) {
+      tell(_s.config, error, stack, 'seal');
+      return _failed(current, ChatFailure.unknown);
+    }
     if (result case ChatFailed(:final failure)) return _failed(current, failure);
-    final kept = (result as ChatOk<Message>).value;
+    final kept = (result as ChatOk<Message>).value.copyWith(content: message.content);
     items.value = [...items.value.where((i) => i.id != current.id)];
     _progress(current.id, null);
     await _save();
