@@ -37,6 +37,13 @@ abstract interface class ChatLocal {
   Future<InboxMarks> marks(String uid);
   Future<void> saveMarks(String uid, InboxMarks marks);
 
+  /// [path] (a file on this phone a message will send: a photo, a clip) copied where it stays until it is sent, even
+  /// after a restart; gives the copy's path. (A store that keeps nothing may give [path] back.)
+  Future<String> keepFile(String uid, String path);
+
+  /// A copy [keepFile] made, no longer needed (sent, or dropped).
+  Future<void> dropFile(String uid, String path);
+
   /// [uid]'s outbox taken (or kept) by [runner] until [until]; false while another runner holds it (the app and its
   /// background job never send at once). A lasting store keeps it where both can see it.
   Future<bool> lease(String uid, String runner, {required DateTime until});

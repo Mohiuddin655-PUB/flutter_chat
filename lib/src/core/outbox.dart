@@ -74,6 +74,7 @@ class Outbox {
     _progress(id, null);
     _finish(id, const SendInvalid(ChatFailure.canceled));
     await _save();
+    await _drop(item);
     await quietly(_s.config, 'outbox cancel', () => _s.config.files.cancel(item.message.threadId, id));
   }
 
@@ -189,6 +190,7 @@ class Outbox {
     final kept = (result as ChatOk<Message>).value.copyWith(content: message.content);
     items.value = [...items.value.where((i) => i.id != current.id)];
     _progress(current.id, null);
+    await _drop(item);
     await _save();
     _misses = 0;
     if (!_sent.isClosed) _sent.add(kept);
@@ -231,6 +233,14 @@ class Outbox {
     _misses = 0;
     _timer?.cancel();
     unawaited(_run());
+  }
+
+  /// [item]'s kept copies of its files, no longer needed.
+  Future<void> _drop(OutboxItem item) async {
+    for (final f in item.message.content.files) {
+      final local = f.local;
+      if (local != null) await quietly(_s.config, 'outbox drop', () => _s.config.local.dropFile(_s.uid, local));
+    }
   }
 
   void _update(String id, OutboxItem Function(OutboxItem item) change) =>

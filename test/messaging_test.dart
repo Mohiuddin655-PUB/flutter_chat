@@ -178,6 +178,26 @@ void main() {
     expect((await Messaging.i.search('  ')).failure, ChatFailure.invalid);
   });
 
+  test('create makes a thread without opening it; end closes one for everyone', () async {
+    final made = (await Messaging.i.create(const Thread(you))).value!;
+    expect(Messaging.i.stack.value, isEmpty);
+    expect((await Messaging.i.end(made.id)).ok, isTrue);
+    expect((await remote.thread(made.id)).value!.closed, isTrue);
+  });
+
+  test('the inbox is one across logins: what listens keeps hearing it', () async {
+    final inbox = Messaging.i.inbox;
+    await thread();
+    await settle();
+    expect(inbox.chats.value, hasLength(1));
+    await Messaging.i.logout();
+    expect(inbox.chats.value, isEmpty);
+    await Messaging.i.login(me);
+    await settle();
+    expect(identical(Messaging.i.inbox, inbox), isTrue);
+    expect(inbox.chats.value, hasLength(1));
+  });
+
   test('reports: several at once, one result each', () async {
     final chat = await thread();
     final results = await Messaging.i.report([

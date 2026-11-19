@@ -32,7 +32,7 @@ class Messaging {
   MessagingConfig _config = MessagingConfig();
   ChatSession? _session;
   Outbox? _outbox;
-  Inbox _inbox = Inbox(null);
+  final Inbox _inbox = Inbox();
 
   /// This phone's push address, as last given ([token]).
   ({String device, String token})? _device;
@@ -47,7 +47,7 @@ class Messaging {
   /// The signed-in user's id, or null.
   String? get user => _session?.uid;
 
-  /// The signed-in user's inbox (an empty one when nobody is).
+  /// The signed-in user's inbox (empty when nobody is); the same one across logins.
   Inbox get inbox => _inbox;
 
   /// The open chats, the one the user sees last.
@@ -93,8 +93,8 @@ class Messaging {
     final s = _session = ChatSession(userId, _config, _events);
     final outbox = _outbox = Outbox(s);
     _follow(outbox);
-    _inbox = Inbox(s)..onRow = (row) => _chatOf(row.threadId)?.follow(row);
-    await _inbox.start();
+    _inbox.onRow = (row) => _chatOf(row.threadId)?.follow(row);
+    await _inbox.start(s);
     await outbox.start();
     return const ChatOk(null);
   }
@@ -112,7 +112,6 @@ class Messaging {
     _stack.value = const [];
     _kept.clear();
     _inbox.close();
-    _inbox = Inbox(null);
     _outbox?.close();
     _outbox = null;
     _mirror();
@@ -189,6 +188,15 @@ class Messaging {
   Future<ChatResult<Chat>> start(ChatStart start) async {
     final s = _session;
     if (s == null) return const ChatFailed(ChatFailure.signedOut);
+    final made = await create(start);
+    if (made case ChatFailed(:final failure)) return ChatFailed(failure);
+    return _open(s, (made as ChatOk<ChatThread>).value);
+  }
+
+  /// A [Thread] or [Group] found or made, without opening it (a match made in the background).
+  Future<ChatResult<ChatThread>> create(ChatStart start) async {
+    final s = _session;
+    if (s == null) return const ChatFailed(ChatFailure.signedOut);
     final made = switch (start) {
       Thread(:final user) when ChatIds.valid(user) && user != s.uid => await guard<ChatThread>(_config, 'start', () => _config.remote.pair(s.uid, user)),
       Group(:final members, :final title) when members.every(ChatIds.valid) && title.length <= _config.limits.title => await guard<ChatThread>(
@@ -198,10 +206,19 @@ class Messaging {
       ),
       _ => const ChatFailed<ChatThread>(ChatFailure.invalid),
     };
-    if (made case ChatFailed(:final failure)) return ChatFailed(failure);
-    final thread = (made as ChatOk<ChatThread>).value;
-    s.emit(ChatEvent(ChatEventKind.started, threadId: thread.id));
-    return _open(s, thread);
+    if (made case ChatOk(:final value)) s.emit(ChatEvent(ChatEventKind.started, threadId: value.id));
+    return made;
+  }
+
+  /// The chat [threadId] closed for everyone without opening it (a block): nobody can write in it again.
+  Future<ChatResult<void>> end(String threadId) async {
+    final s = _session;
+    if (s == null) return const ChatFailed(ChatFailure.signedOut);
+    final open = _chatOf(threadId);
+    if (open != null) return open.end();
+    final done = await guard<void>(_config, 'end', () => _config.remoteOf(threadId).close(threadId, s.uid));
+    if (done.ok) s.emit(ChatEvent(ChatEventKind.ended, threadId: threadId));
+    return done;
   }
 
   /// The chat [id] opened and put on top of the stack (already open: moved to the top).

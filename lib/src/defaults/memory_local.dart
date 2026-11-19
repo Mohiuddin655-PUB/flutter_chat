@@ -82,6 +82,13 @@ class MemoryLocal implements ChatLocal {
   @override
   Future<void> saveMarks(String uid, InboxMarks marks) async => _marks[uid] = marks;
 
+  /// Memory keeps no files: the phone's own path is used as it is.
+  @override
+  Future<String> keepFile(String uid, String path) async => path;
+
+  @override
+  Future<void> dropFile(String uid, String path) async {}
+
   @override
   Future<bool> lease(String uid, String runner, {required DateTime until}) async {
     final held = _leases[uid];

@@ -11,6 +11,7 @@ import 'delegates/chat_remote.dart';
 import 'ids.dart';
 import 'models/chat_event.dart';
 import 'models/chat_failure.dart';
+import 'models/chat_file.dart';
 import 'models/chat_live.dart';
 import 'models/chat_member.dart';
 import 'models/chat_page.dart';
@@ -244,12 +245,18 @@ class Chat {
     }
     final checked = await _s.beforeSend(id, content);
     if (checked == null || !checked.fits(_s.config.limits)) return const SendInvalid(ChatFailure.invalid);
+    // Its files copied where they stay until they go (the picker's or recorder's copy may not).
+    final kept = <ChatFile>[];
+    for (final f in checked.files) {
+      final local = f.local;
+      kept.add(local == null ? f : ChatFile(local: await _s.config.local.keepFile(_s.uid, local), remote: f.remote, size: f.size, type: f.type));
+    }
     final message = Message(
       id: ChatIds.next(),
       threadId: id,
       from: _s.uid,
       at: DateTime.now(),
-      content: checked,
+      content: kept.isEmpty ? checked : checked.withFiles(kept),
       replyTo: replyTo,
       root: root,
       status: MessageStatus.sending,

@@ -1,3 +1,11 @@
+## 0.8.0
+
+- Messaging.i.create (a thread or group found or made, not opened) and Messaging.i.end (closed for everyone, not
+  opened); Messaging.i.waiting and uploads (what the outbox holds, and how far its files are).
+- ChatLocal.keepFile and dropFile: a message's files are copied where they last until sent, then dropped; an app's
+  own store must add them.
+- The inbox is one object across logins, so what listens to it keeps hearing it.
+
 ## 0.7.0
 
 - End-to-end encryption hook: MessagingConfig.cipher (an app's ChatCipher). A covered chat's messages are sealed

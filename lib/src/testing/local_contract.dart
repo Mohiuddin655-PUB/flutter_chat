@@ -132,6 +132,12 @@ void testChatLocal(String name, FutureOr<ChatLocal> Function() make, {FutureOr<C
       expect(await local.lease(me, 'app', until: soon), isTrue);
     });
 
+    test('a file to send is kept until it is dropped', () async {
+      final kept = await local.keepFile(me, '/picked/photo.jpg');
+      expect(kept, isNotEmpty);
+      await local.dropFile(me, kept);
+    });
+
     test('clear takes everything of one account away', () async {
       await local.saveInbox(me, [InboxEntry(threadId: threadId, kind: ChatKind.thread, at: DateTime.now(), partner: you)]);
       await local.saveSynced(me, threadId, 3);

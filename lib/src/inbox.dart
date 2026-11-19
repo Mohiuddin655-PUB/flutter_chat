@@ -13,9 +13,11 @@ import 'models/inbox_marks.dart';
 /// they change (more as the list scrolls), with the extensions' rows merged in; pinned first, then the newest; rows
 /// with someone blocked, and hidden ones, left out (a hidden one comes back with its next message).
 class Inbox {
-  Inbox(this._s);
+  Inbox();
 
-  final ChatSession? _s;
+  /// The signed-in account's session; null while nobody is (the inbox is then empty). One inbox for the app: what
+  /// listens to it keeps hearing it across logins.
+  ChatSession? _s;
 
   final _chats = ValueNotifier<List<InboxEntry>>(const []);
   final _unread = ValueNotifier<int>(0);
@@ -50,9 +52,10 @@ class Inbox {
     return null;
   }
 
-  Future<void> start() async {
-    final s = _s;
-    if (s == null) return;
+  /// [s]'s inbox: what the phone kept at once, then the server's.
+  Future<void> start(ChatSession s) async {
+    close();
+    _s = s;
     _window = s.config.limits.inbox;
     _marks.value = await s.config.local.marks(s.uid);
     _rows[s.config.remote] = {for (final r in await s.config.local.inbox(s.uid)) r.threadId: r};
@@ -166,11 +169,18 @@ class Inbox {
     await _show();
   }
 
+  /// Nobody's any more: everything shown goes.
   void close() {
     _again?.cancel();
     for (final sub in _subs) {
       unawaited(sub.cancel());
     }
     _subs.clear();
+    _s = null;
+    _rows.clear();
+    _full = false;
+    _chats.value = const [];
+    _unread.value = 0;
+    _marks.value = const InboxMarks();
   }
 }
