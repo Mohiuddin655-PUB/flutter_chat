@@ -84,7 +84,22 @@ class Inbox {
     // A hidden row comes back with its next message.
     final back = {for (final r in rows) if (_marks.value.hidden.contains(r.threadId) && r.seq > (before[r.threadId]?.seq ?? r.seq)) r.threadId};
     if (back.isNotEmpty) await _mark(_marks.value.copyWith(hidden: {..._marks.value.hidden}..removeAll(back)));
-    _rows[remote] = {...before, for (final r in rows) r.threadId: r};
+    // The rows heard are all of them down to the oldest heard (all of them when fewer than asked): one kept from
+    // that range and not heard any more was taken away (the user left, was taken out, or the chat was wiped).
+    final complete = rows.length < _window;
+    final oldest = rows.isEmpty ? null : rows.map((r) => r.at).reduce((a, b) => a.isBefore(b) ? a : b);
+    final gone = [
+      for (final r in before.values)
+        if (!rows.any((x) => x.threadId == r.threadId) && (complete || (oldest != null && !r.at.isBefore(oldest)))) r.threadId,
+    ];
+    _rows[remote] = {
+      for (final r in before.values)
+        if (!gone.contains(r.threadId)) r.threadId: r,
+      for (final r in rows) r.threadId: r,
+    };
+    for (final id in gone) {
+      await quietly(s.config, 'inbox forget', () => s.config.local.forget(s.uid, id));
+    }
     for (final r in rows) {
       if (before[r.threadId] != r) onRow?.call(r);
     }

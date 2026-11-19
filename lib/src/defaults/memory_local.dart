@@ -38,6 +38,33 @@ class MemoryLocal implements ChatLocal {
   }
 
   @override
+  Future<void> removeMessages(String uid, String threadId, List<String> ids) async {
+    final kept = _messages[uid]?[threadId];
+    for (final id in ids) {
+      kept?.remove(id);
+    }
+  }
+
+  @override
+  Future<void> forget(String uid, String threadId) async {
+    _messages[uid]?.remove(threadId);
+    _synced[uid]?.remove(threadId);
+  }
+
+  @override
+  Future<List<Message>> search(String uid, String text, {String? threadId, required int limit}) async {
+    final needle = text.trim().toLowerCase();
+    if (needle.isEmpty) return const [];
+    final threads = threadId == null ? [...?_messages[uid]?.values] : [?_messages[uid]?[threadId]];
+    final found = [
+      for (final kept in threads)
+        for (final m in kept.values)
+          if (m.content.words.toLowerCase().contains(needle)) m,
+    ]..sort((a, b) => b.at.compareTo(a.at));
+    return found.take(limit).toList();
+  }
+
+  @override
   Future<int> synced(String uid, String threadId) async => _synced[uid]?[threadId] ?? 0;
 
   @override

@@ -1,3 +1,11 @@
+## 0.4.0
+
+- ChatLocal: removeMessages, forget (a whole chat) and search; an app's own store must add them.
+- Messaging.i.search: the messages this phone kept whose words hold a text, newest first (ChatLimits.found).
+- A row the server no longer gives (the user left or was taken out, the chat was wiped) leaves the inbox, and the
+  phone forgets that chat; leaving a group forgets it too.
+- testChatLocal: a long history page by page, removing and forgetting, and search.
+
 ## 0.3.0
 
 - One package: the contracts' reference tests are in `package:flutter_chat/testing.dart` (testChatRemote,

@@ -160,6 +160,24 @@ void main() {
     expect(after.members, isNot(contains(me)));
   });
 
+  test('taken out of a group, its row leaves the inbox', () async {
+    final made = (await remote.group(you, [me, them])).value!;
+    await settle();
+    expect(Messaging.i.inbox.chats.value.map((r) => r.threadId), contains(made.id));
+    await remote.remove(made.id, you, me);
+    await settle();
+    expect(Messaging.i.inbox.chats.value.map((r) => r.threadId), isNot(contains(made.id)));
+  });
+
+  test('search finds what this phone kept', () async {
+    final chat = await thread();
+    await chat.send(const TextMessage('Meet at the lake'));
+    await settle();
+    final found = await Messaging.i.search('LAKE');
+    expect(found.value!.single.threadId, chat.id);
+    expect((await Messaging.i.search('  ')).failure, ChatFailure.invalid);
+  });
+
   test('reports: several at once, one result each', () async {
     final chat = await thread();
     final results = await Messaging.i.report([

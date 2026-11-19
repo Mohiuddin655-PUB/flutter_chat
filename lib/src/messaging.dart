@@ -16,6 +16,7 @@ import 'models/chat_report.dart';
 import 'models/chat_result.dart';
 import 'models/chat_start.dart';
 import 'models/chat_thread.dart';
+import 'models/message.dart';
 
 /// The one way in: the app calls [init] once, then [login]; the inbox and each chat are made by the package.
 class Messaging {
@@ -215,6 +216,15 @@ class Messaging {
             return sent;
           }),
     ];
+  }
+
+  /// The messages on this phone whose words hold [text], newest first (in [threadId] only when given); what the phone
+  /// hasn't kept isn't found.
+  Future<ChatResult<List<Message>>> search(String text, {String? threadId}) async {
+    final s = _session;
+    if (s == null) return const ChatFailed(ChatFailure.signedOut);
+    if (text.trim().isEmpty || text.length > _config.limits.text) return const ChatFailed(ChatFailure.invalid);
+    return guard(_config, 'search', () async => ChatOk(await _config.local.search(s.uid, text, threadId: threadId, limit: _config.limits.found)));
   }
 
   /// Every chat of the user gone (their account is going): the server's, the files, and this phone's copy.

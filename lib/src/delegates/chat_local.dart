@@ -16,6 +16,17 @@ abstract interface class ChatLocal {
   /// [messages] kept (one per id; a newer copy replaces the older).
   Future<void> saveMessages(String uid, String threadId, List<Message> messages);
 
+  /// [ids] of [threadId] no longer kept (a message unsent, or deleted for this user).
+  Future<void> removeMessages(String uid, String threadId, List<String> ids);
+
+  /// Everything kept of [threadId] gone: its messages and how far it was in step (the user left it, or was taken
+  /// out). Kept messages are saved before how far they go ([saveSynced]), so a crash in between only reads again.
+  Future<void> forget(String uid, String threadId);
+
+  /// The kept messages whose words hold [text] (any case), newest first, [limit] at most; in [threadId] only when
+  /// given.
+  Future<List<Message>> search(String uid, String text, {String? threadId, required int limit});
+
   /// The seq up to which [threadId]'s messages are all kept; 0 for none.
   Future<int> synced(String uid, String threadId);
   Future<void> saveSynced(String uid, String threadId, int seq);

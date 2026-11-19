@@ -256,7 +256,11 @@ class Chat {
       if (thread.kind == ChatKind.thread || !ended.ok) return ended;
     }
     final done = await guard<void>(_s.config, 'chat leave', () => _remote.remove(id, _s.uid, _s.uid));
-    if (done.ok) _s.emit(ChatEvent(ChatEventKind.left, threadId: id));
+    if (done.ok) {
+      // Not in it any more: nothing of it stays on this phone.
+      await quietly(_s.config, 'chat forget', () => _s.config.local.forget(_s.uid, id));
+      _s.emit(ChatEvent(ChatEventKind.left, threadId: id));
+    }
     return done;
   }
 

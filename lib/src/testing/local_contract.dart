@@ -52,6 +52,47 @@ void testChatLocal(String name, FutureOr<ChatLocal> Function() make, {FutureOr<C
       expect((first.single.content as TextMessage).text, 'changed');
     });
 
+    test('a long history comes a page at a time, in order', () async {
+      await local.saveMessages(me, threadId, [for (var n = 1; n <= 1000; n++) message(n)]);
+      var before = 1001, read = 0;
+      while (true) {
+        final page = await local.messages(me, threadId, before: before, limit: 100);
+        if (page.isEmpty) break;
+        expect(page.map((m) => m.seq), List.generate(page.length, (n) => before - page.length + n));
+        before = page.first.seq;
+        read += page.length;
+      }
+      expect(read, 1000);
+    });
+
+    test('messages removed, and a whole chat forgotten, leave the rest', () async {
+      final other = ChatIds.next();
+      final kept = [message(1), message(2), message(3)];
+      await local.saveMessages(me, threadId, kept);
+      await local.saveMessages(me, other, [Message(id: ChatIds.next(), threadId: other, from: me, at: DateTime.now(), content: const TextMessage('x'), seq: 1)]);
+      await local.saveSynced(me, threadId, 3);
+      await local.removeMessages(me, threadId, [kept[1].id]);
+      expect((await local.messages(me, threadId, limit: 10)).map((m) => m.seq), [1, 3]);
+      await local.forget(me, threadId);
+      expect(await local.messages(me, threadId, limit: 10), isEmpty);
+      expect(await local.synced(me, threadId), 0);
+      expect(await local.messages(me, other, limit: 10), hasLength(1));
+    });
+
+    test('search: words in any case, newest first, as many as asked, one chat or all', () async {
+      final other = ChatIds.next();
+      await local.saveMessages(me, threadId, [
+        message(1, content: const TextMessage('Hello there')),
+        message(2, content: const TextMessage('nothing')),
+        message(3, content: const LinkMessage('https://hello.example')),
+      ]);
+      await local.saveMessages(me, other, [Message(id: ChatIds.next(), threadId: other, from: me, at: DateTime.fromMillisecondsSinceEpoch(9999), content: const TextMessage('hello again'), seq: 1)]);
+      final all = await local.search(me, 'HELLO', limit: 10);
+      expect(all.map((m) => m.threadId), [other, threadId, threadId]);
+      expect(await local.search(me, 'hello', threadId: threadId, limit: 1), hasLength(1));
+      expect(await local.search(you, 'hello', limit: 10), isEmpty);
+    });
+
     test('how far each chat is in step with the server', () async {
       expect(await local.synced(me, threadId), 0);
       await local.saveSynced(me, threadId, 42);

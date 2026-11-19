@@ -15,6 +15,9 @@ sealed class MessageContent {
   /// A short line for the inbox: its text, or empty (the app shows its own word for a photo or a clip).
   String get preview => '';
 
+  /// Every word it holds, for searching (its text, a link's address, a caption).
+  String get words => preview;
+
   /// The same content with [files] in place of its own (as they went up).
   MessageContent withFiles(List<ChatFile> files) => this;
 
@@ -158,6 +161,8 @@ final class LinkMessage extends MessageContent {
   String get kind => name;
   @override
   String get preview => text.isEmpty ? url : text;
+  @override
+  String get words => '$text $url';
   @override
   bool fits(ChatLimits limits) => Uri.tryParse(url)?.hasScheme == true && url.length <= limits.text && text.length <= limits.text;
   @override
