@@ -42,6 +42,9 @@ class Inbox {
   bool _full = false;
   Timer? _again;
 
+  /// Asks again for people not known yet (their ChatPeople call failed: offline, say).
+  Timer? _peopleAgain;
+
   /// Called by [Messaging] when a row changes (an open chat follows its row).
   void Function(InboxEntry row)? onRow;
 
@@ -124,6 +127,10 @@ class Inbox {
       tell(s.config, error, stack, 'inbox blocks');
     }
     await _knowPeople(s, partners);
+    _peopleAgain?.cancel();
+    if (s.config.people != null && partners.any((p) => !_people.containsKey(p))) {
+      _peopleAgain = Timer(const Duration(seconds: 5), () => unawaited(_show()));
+    }
     final marks = _marks.value, now = DateTime.now();
     final shown = [
       for (final r in all)
@@ -144,7 +151,8 @@ class Inbox {
     final unknown = [for (final id in ids) if (!_people.containsKey(id)) id];
     if (people == null || unknown.isEmpty) return;
     try {
-      _people.addAll(await people.people(unknown));
+      // A call that never answers would stop the rows from ever showing their people.
+      _people.addAll(await people.people(unknown).timeout(s.config.limits.timeout));
     } on Object catch (error, stack) {
       tell(s.config, error, stack, 'inbox people');
     }
@@ -199,6 +207,7 @@ class Inbox {
   /// Nobody's any more: everything shown goes.
   void close() {
     _again?.cancel();
+    _peopleAgain?.cancel();
     for (final sub in _subs) {
       unawaited(sub.cancel());
     }

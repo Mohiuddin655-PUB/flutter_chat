@@ -1,3 +1,8 @@
+## 1.1.1
+
+- The inbox asks again, after 5 s, for people its ChatPeople couldn't tell (the call failed, offline say), instead
+  of waiting for the row to change.
+
 ## 1.1.0
 
 - Search (this phone's and the server's) finds what the chat shows: an edit's new words, never an unsent, expired
