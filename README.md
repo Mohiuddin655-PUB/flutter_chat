@@ -63,11 +63,15 @@ reference tests:
 
 ```dart
 import 'package:flutter_chat/testing.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+// Your test library's own functions: flutter_chat depends on none.
+const runner = ContractRunner(group: group, test: test, setUp: setUp, expect: expect);
 
 void main() {
-  testChatRemote('MyServer', () async => ChatContract(users: ids, remoteOf: (user) => myRemoteFor(user)));
-  testChatFiles('MyFiles', () async => FilesContract(threadId: id, members: two, outsider: other, filesOf: myFilesFor, sample: aFile));
-  testChatLocal('MyStore', () => MyStore.empty());
+  testChatRemote('MyServer', () async => ChatContract(users: ids, remoteOf: (user) => myRemoteFor(user)), runner: runner);
+  testChatFiles('MyFiles', () async => FilesContract(threadId: id, members: two, outsider: other, filesOf: myFilesFor, sample: aFile), runner: runner);
+  testChatLocal('MyStore', () => MyStore.empty(), runner: runner);
 }
 ```
 

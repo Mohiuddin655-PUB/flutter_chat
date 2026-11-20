@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter_test/flutter_test.dart';
+import 'contract_runner.dart';
 
 import '../delegates/chat_local.dart';
 import '../ids.dart';
@@ -15,7 +15,8 @@ import '../models/outbox_item.dart';
 
 /// Every case of [ChatLocal]'s contract, against the store [make] gives (an empty one) for each test. [reopen], when
 /// given, gives the same store opened again (as after the app restarts), to prove it lasts.
-void testChatLocal(String name, FutureOr<ChatLocal> Function() make, {FutureOr<ChatLocal> Function(ChatLocal store)? reopen}) {
+void testChatLocal(String name, FutureOr<ChatLocal> Function() make, {required ContractRunner runner, FutureOr<ChatLocal> Function(ChatLocal store)? reopen}) {
+  final ContractRunner(:group, :test, :setUp, :expect) = runner;
   const me = '7101', you = '7102';
   final threadId = ChatIds.next();
   late ChatLocal local;
@@ -36,7 +37,7 @@ void testChatLocal(String name, FutureOr<ChatLocal> Function() make, {FutureOr<C
       expect(back.partner, you);
       expect(back.unread, 2);
       expect(back.preview, 'yo');
-      expect(await local.inbox(you), isEmpty);
+      expect((await local.inbox(you)).isEmpty, true);
     });
 
     test('messages: one per id, oldest first, the newest page, older ones before a seq', () async {
@@ -74,9 +75,9 @@ void testChatLocal(String name, FutureOr<ChatLocal> Function() make, {FutureOr<C
       await local.removeMessages(me, threadId, [kept[1].id]);
       expect((await local.messages(me, threadId, limit: 10)).map((m) => m.seq), [1, 3]);
       await local.forget(me, threadId);
-      expect(await local.messages(me, threadId, limit: 10), isEmpty);
+      expect((await local.messages(me, threadId, limit: 10)).isEmpty, true);
       expect(await local.synced(me, threadId), 0);
-      expect(await local.messages(me, other, limit: 10), hasLength(1));
+      expect((await local.messages(me, other, limit: 10)).length, 1);
     });
 
     test('search: words in any case, newest first, as many as asked, one chat or all', () async {
@@ -89,8 +90,8 @@ void testChatLocal(String name, FutureOr<ChatLocal> Function() make, {FutureOr<C
       await local.saveMessages(me, other, [Message(id: ChatIds.next(), threadId: other, from: me, at: DateTime.fromMillisecondsSinceEpoch(9999), content: const TextMessage('hello again'), seq: 1)]);
       final all = await local.search(me, 'HELLO', limit: 10);
       expect(all.map((m) => m.threadId), [other, threadId, threadId]);
-      expect(await local.search(me, 'hello', threadId: threadId, limit: 1), hasLength(1));
-      expect(await local.search(you, 'hello', limit: 10), isEmpty);
+      expect((await local.search(me, 'hello', threadId: threadId, limit: 1)).length, 1);
+      expect((await local.search(you, 'hello', limit: 10)).isEmpty, true);
     });
 
     test('how far each chat is in step with the server', () async {
@@ -109,7 +110,7 @@ void testChatLocal(String name, FutureOr<ChatLocal> Function() make, {FutureOr<C
       expect(back.tries, 2);
       expect(back.message.content.files.single.local, '/photo.jpg');
       // As the package keeps it, it is parsed back with the package's own checks.
-      expect(OutboxItem.parse(back.toJson(), const ChatLimits()), isNotNull);
+      expect(OutboxItem.parse(back.toJson(), const ChatLimits()) != null, true);
     });
 
     test('marks: pinned, muted, flagged, hidden', () async {
@@ -124,17 +125,17 @@ void testChatLocal(String name, FutureOr<ChatLocal> Function() make, {FutureOr<C
 
     test('the lease: one runner at a time, until it lets go or its time ends', () async {
       final soon = DateTime.now().add(const Duration(minutes: 1));
-      expect(await local.lease(me, 'app', until: soon), isTrue);
-      expect(await local.lease(me, 'job', until: soon), isFalse);
-      expect(await local.lease(me, 'app', until: soon), isTrue);
+      expect(await local.lease(me, 'app', until: soon), true);
+      expect(await local.lease(me, 'job', until: soon), false);
+      expect(await local.lease(me, 'app', until: soon), true);
       await local.release(me, 'app');
-      expect(await local.lease(me, 'job', until: DateTime.now().subtract(const Duration(seconds: 1))), isTrue);
-      expect(await local.lease(me, 'app', until: soon), isTrue);
+      expect(await local.lease(me, 'job', until: DateTime.now().subtract(const Duration(seconds: 1))), true);
+      expect(await local.lease(me, 'app', until: soon), true);
     });
 
     test('a file to send is kept until it is dropped', () async {
       final kept = await local.keepFile(me, '/picked/photo.jpg');
-      expect(kept, isNotEmpty);
+      expect(kept.isNotEmpty, true);
       await local.dropFile(me, kept);
     });
 
@@ -143,9 +144,9 @@ void testChatLocal(String name, FutureOr<ChatLocal> Function() make, {FutureOr<C
       await local.saveSynced(me, threadId, 3);
       await local.saveInbox(you, [InboxEntry(threadId: threadId, kind: ChatKind.thread, at: DateTime.now(), partner: me)]);
       await local.clear(me);
-      expect(await local.inbox(me), isEmpty);
+      expect((await local.inbox(me)).isEmpty, true);
       expect(await local.synced(me, threadId), 0);
-      expect(await local.inbox(you), hasLength(1));
+      expect((await local.inbox(you)).length, 1);
     });
   });
 }

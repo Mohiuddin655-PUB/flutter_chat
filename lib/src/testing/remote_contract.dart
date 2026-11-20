@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_chat/flutter_chat.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'contract_runner.dart';
 
 /// Three people and the server as each of them sees it: [remoteOf] gives a user's own [ChatRemote] (signed in as
 /// them on a real server, as two phones would be; the in-memory server gives the same one to all).
@@ -17,7 +17,8 @@ class ChatContract {
 
 /// Every case of [ChatRemote]'s contract, against what [make] gives for each test (three new people each time, so
 /// nothing one test made shows in another).
-void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Duration settle = const Duration(milliseconds: 300)}) {
+void testChatRemote(String name, FutureOr<ChatContract> Function() make, {required ContractRunner runner, Duration settle = const Duration(milliseconds: 300)}) {
+  final ContractRunner(:group, :test, :setUp, :expect) = runner;
   late String a, b, c;
   late ChatRemote Function(String user) r;
   Future<void> wait() => Future<void>.delayed(settle);
@@ -38,7 +39,7 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
       final first = await pair();
       final again = (await r(b).pair(b, a)).value!;
       expect(again.id, first.id);
-      expect(ChatIds.valid(first.id), isTrue);
+      expect(ChatIds.valid(first.id), true);
       expect(first.kind, ChatKind.thread);
       expect(first.members, [a, b]..sort());
       final row = (await r(b).inbox(b, limit: 30)).value!.items.single;
@@ -47,7 +48,7 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
     });
 
     test('nobody makes a thread with themselves', () async {
-      expect((await r(a).pair(a, a)).ok, isFalse);
+      expect((await r(a).pair(a, a)).ok, false);
     });
 
     test('a thread not there is notFound', () async {
@@ -58,7 +59,7 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
       final g = (await r(a).group(a, [b, c], title: 'Team')).value!;
       expect(g.kind, ChatKind.group);
       expect(g.owner, a);
-      expect(g.members, containsAll([a, b, c]));
+      expect(g.members.toSet().containsAll([a, b, c]), true);
       final members = (await r(a).members(g.id, limit: 30)).value!.items;
       expect(members.firstWhere((m) => m.id == a).role, MemberRole.owner);
       expect((await r(c).inbox(c, limit: 30)).value!.items.single.title, 'Team');
@@ -78,8 +79,8 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
       final one = text(t.id, a, 'once');
       final both = await Future.wait([r(a).send(one, t.members), r(a).send(one, t.members)]);
       final seqs = {for (final sent in both) if (sent.ok) sent.value!.seq};
-      expect(seqs.length, lessThanOrEqualTo(1));
-      expect((await r(a).since(t.id, 0, limit: 100)).value!.items, hasLength(1));
+      expect(seqs.length <= 1, true);
+      expect((await r(a).since(t.id, 0, limit: 100)).value!.items.length, 1);
     });
 
     test('a send tells every row: last message, and one more unread for the others', () async {
@@ -96,10 +97,10 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
 
     test('only a member writes, and nobody in a closed thread', () async {
       final t = await pair();
-      expect((await r(c).send(text(t.id, c, 'hi'), t.members)).ok, isFalse);
-      expect((await r(a).close(t.id, a)).ok, isTrue);
-      expect((await r(a).thread(t.id)).value!.closed, isTrue);
-      expect((await r(b).inbox(b, limit: 30)).value!.items.single.closed, isTrue);
+      expect((await r(c).send(text(t.id, c, 'hi'), t.members)).ok, false);
+      expect((await r(a).close(t.id, a)).ok, true);
+      expect((await r(a).thread(t.id)).value!.closed, true);
+      expect((await r(b).inbox(b, limit: 30)).value!.items.single.closed, true);
       expect((await r(b).send(text(t.id, b, 'late'), t.members)).failure, ChatFailure.closed);
     });
 
@@ -110,14 +111,14 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
       }
       final first = (await r(b).since(t.id, 0, limit: 10)).value!;
       expect(first.items.map((m) => m.seq), List.generate(10, (n) => n + 1));
-      expect(first.last, isFalse);
+      expect(first.last, false);
       final end = (await r(b).since(t.id, 20, limit: 10)).value!;
       expect(end.items.map((m) => m.seq), [21, 22, 23, 24, 25]);
-      expect(end.last, isTrue);
+      expect(end.last, true);
       final older = (await r(b).before(t.id, 21, limit: 10)).value!;
       expect(older.items.map((m) => m.seq), List.generate(10, (n) => n + 11));
-      expect(older.last, isFalse);
-      expect((await r(b).before(t.id, 11, limit: 10)).value!.last, isTrue);
+      expect(older.last, false);
+      expect((await r(b).before(t.id, 11, limit: 10)).value!.last, true);
     });
 
     test('watch gives each new message alone, after the seq asked', () async {
@@ -136,7 +137,7 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
     test('read empties the reader\'s unread; with receipts the sender sees it seen', () async {
       final t = await pair();
       await r(a).send(text(t.id, a, 'see me'), t.members);
-      expect((await r(b).read(b, t.id, 1, receipts: true)).ok, isTrue);
+      expect((await r(b).read(b, t.id, 1, receipts: true)).ok, true);
       expect((await r(b).inbox(b, limit: 30)).value!.items.single.unread, 0);
       expect((await r(a).inbox(a, limit: 30)).value!.items.single.seenSeq, 1);
     });
@@ -163,26 +164,26 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
       await wait();
       await sub.cancel();
       expect(seen.first, 2);
-      expect(seen.length, greaterThan(1));
+      expect(seen.length > 1, true);
     });
 
     test('a group\'s owner adds and removes; a member only removes themselves', () async {
       final g = (await r(a).group(a, [b])).value!;
-      expect((await r(b).add(g.id, b, [c])).ok, isFalse);
-      expect((await r(a).add(g.id, a, [c])).ok, isTrue);
+      expect((await r(b).add(g.id, b, [c])).ok, false);
+      expect((await r(a).add(g.id, a, [c])).ok, true);
       expect((await r(c).inbox(c, limit: 30)).value!.items.single.threadId, g.id);
-      expect((await r(b).remove(g.id, b, c)).ok, isFalse);
-      expect((await r(b).remove(g.id, b, b)).ok, isTrue);
-      expect((await r(a).thread(g.id)).value!.members, isNot(contains(b)));
+      expect((await r(b).remove(g.id, b, c)).ok, false);
+      expect((await r(b).remove(g.id, b, b)).ok, true);
+      expect((await r(a).thread(g.id)).value!.members.contains(b), false);
     });
 
     test('members come a page at a time', () async {
       final g = (await r(a).group(a, [b, c])).value!;
       final first = (await r(a).members(g.id, limit: 2)).value!;
-      expect(first.items, hasLength(2));
+      expect(first.items.length, 2);
       final rest = (await r(a).members(g.id, after: first.next, limit: 2)).value!;
-      expect(rest.items, hasLength(1));
-      expect(rest.last, isTrue);
+      expect(rest.items.length, 1);
+      expect(rest.last, true);
     });
 
     test('an event (an edit, an unsend, a reaction) moves only the rows\' seq', () async {
@@ -198,7 +199,7 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
       expect(mine.from, a);
       expect(mine.unread, 0);
       expect(theirs.unread, 1);
-      expect((await r(a).since(t.id, 1, limit: 10)).value!.items.single.content, isA<ReactionMessage>());
+      expect((await r(a).since(t.id, 1, limit: 10)).value!.items.single.content is ReactionMessage, true);
     });
 
     test('receipts: each member\'s delivered and seen, never going back', () async {
@@ -215,7 +216,7 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
       await sub.cancel();
       expect(heard.last[b]!.delivered, 3);
       expect(heard.last[b]!.seen, 2);
-      expect((await r(c).deliver(c, t.id, 3)).ok, isFalse);
+      expect((await r(c).deliver(c, t.id, 3)).ok, false);
     });
 
     test('typing: the others see who types, until they stop', () async {
@@ -225,11 +226,11 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
       await wait();
       await r(a).typing(a, t.id, on: true);
       await wait();
-      expect(heard.last, contains(a));
+      expect(heard.last.contains(a), true);
       await r(a).typing(a, t.id, on: false);
       await wait();
       await sub.cancel();
-      expect(heard.last, isNot(contains(a)));
+      expect(heard.last.contains(a), false);
     });
 
     test('presence: online, then gone with when', () async {
@@ -238,27 +239,27 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
       await wait();
       await r(a).presence(a, online: true);
       await wait();
-      expect(heard.last[a]!.online, isTrue);
+      expect(heard.last[a]!.online, true);
       await r(a).presence(a, online: false);
       await wait();
       await sub.cancel();
-      expect(heard.last[a]!.online, isFalse);
-      expect(heard.last[a]!.lastSeen, isNotNull);
+      expect(heard.last[a]!.online, false);
+      expect(heard.last[a]!.lastSeen != null, true);
     });
 
     test('a device gets pushes at its token, and stops', () async {
-      expect((await r(a).device(a, 'phone-1', 'token-1')).ok, isTrue);
-      expect((await r(a).device(a, 'phone-1', 'token-2')).ok, isTrue);
-      expect((await r(a).device(a, 'phone-1', null)).ok, isTrue);
+      expect((await r(a).device(a, 'phone-1', 'token-1')).ok, true);
+      expect((await r(a).device(a, 'phone-1', 'token-2')).ok, true);
+      expect((await r(a).device(a, 'phone-1', null)).ok, true);
     });
 
     test('a forward\'s mark and a disappearing message\'s time come back as sent', () async {
       final t = await pair();
       final expires = DateTime.fromMillisecondsSinceEpoch(DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch);
       final m = Message(id: ChatIds.next(), threadId: t.id, from: a, at: DateTime.now(), content: const TextMessage('soon gone'), forwarded: true, expiresAt: expires);
-      expect((await r(a).send(m, t.members)).ok, isTrue);
+      expect((await r(a).send(m, t.members)).ok, true);
       final back = (await r(b).since(t.id, 0, limit: 10)).value!.items.single;
-      expect(back.forwarded, isTrue);
+      expect(back.forwarded, true);
       expect(back.expiresAt, expires);
     });
 
@@ -270,8 +271,8 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
       final found = await r(a).search(a, 'HELLO', limit: 10);
       if (found.failure == ChatFailure.unsupported) return;
       expect([for (final m in found.value!) (m.content as TextMessage).text], ['hello back', 'Hello there']);
-      expect((await r(a).search(a, 'hello', threadId: t.id, limit: 1)).value, hasLength(1));
-      expect((await r(c).search(c, 'hello', limit: 10)).value, isEmpty);
+      expect((await r(a).search(a, 'hello', threadId: t.id, limit: 1)).value!.length, 1);
+      expect((await r(c).search(c, 'hello', limit: 10)).value!.isEmpty, true);
     });
 
     test('search finds what the chat shows: an edit\'s new words, nothing unsent (or is unsupported)', () async {
@@ -284,8 +285,8 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
       await r(a).send(event(EditMessage(second.id, const TextMessage('new words'))), t.members);
       final secret = await r(a).search(a, 'secret', limit: 10);
       if (secret.failure == ChatFailure.unsupported) return;
-      expect(secret.value, isEmpty);
-      expect((await r(a).search(a, 'old', limit: 10)).value, isEmpty);
+      expect(secret.value!.isEmpty, true);
+      expect((await r(a).search(a, 'old', limit: 10)).value!.isEmpty, true);
       expect((await r(a).search(a, 'new', limit: 10)).value!.single.id, second.id);
     });
 
@@ -293,15 +294,15 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {Durati
       final t = await pair();
       final m = Message(id: ChatIds.next(), threadId: t.id, from: a, at: DateTime.now(), content: const TextMessage('gone soon'), expiresAt: DateTime.now().add(const Duration(minutes: 1)));
       await r(a).send(m, t.members);
-      expect((await r(b).inbox(b, limit: 30)).value!.items.single.preview, isEmpty);
+      expect((await r(b).inbox(b, limit: 30)).value!.items.single.preview.isEmpty, true);
     });
 
     test('wipe takes a user\'s threads away', () async {
       final t = await pair();
       await r(a).send(text(t.id, a, 'bye'), t.members);
-      expect((await r(a).wipe(a)).ok, isTrue);
-      expect((await r(a).inbox(a, limit: 30)).value!.items, isEmpty);
-      expect((await r(b).inbox(b, limit: 30)).value!.items, isEmpty);
+      expect((await r(a).wipe(a)).ok, true);
+      expect((await r(a).inbox(a, limit: 30)).value!.items.isEmpty, true);
+      expect((await r(b).inbox(b, limit: 30)).value!.items.isEmpty, true);
     });
   });
 }

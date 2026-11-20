@@ -1,5 +1,8 @@
 import 'package:flutter_chat/flutter_chat.dart';
 import 'package:flutter_chat/testing.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const runner = ContractRunner(group: group, test: test, setUp: setUp, expect: expect);
 
 void main() {
   testChatFiles('MemoryFiles', () {
@@ -13,6 +16,6 @@ void main() {
       // Memory has no rules: anyone may read.
       secured: false,
     );
-  });
-  testChatLocal('MemoryLocal', MemoryLocal.new);
+  }, runner: runner);
+  testChatLocal('MemoryLocal', MemoryLocal.new, runner: runner);
 }

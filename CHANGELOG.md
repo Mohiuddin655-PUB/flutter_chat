@@ -1,3 +1,9 @@
+## 2.0.0
+
+- The contracts (testChatRemote, testChatFiles, testChatLocal) take a ContractRunner made of the app's own test
+  functions, so flutter_chat no longer depends on flutter_test (only its own tests do).
+- A LICENSE: proprietary, for Techpek's own apps only.
+
 ## 1.1.3
 
 - Messaging.i.login asked again for the same user while a login runs gives that login, done once the outbox is
