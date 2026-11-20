@@ -35,6 +35,9 @@ mixin _ChatActions {
     return send(ReactionMessage(messageId, emoji, add: add));
   }
 
+  /// The replies to [root] (its reply thread), oldest first.
+  List<Message> replies(String root) => [for (final m in _messages.value) if (m.root == root) m];
+
   /// The messages pinned in the chat, oldest first.
   List<Message> get pinned => [
     for (final m in _messages.value)

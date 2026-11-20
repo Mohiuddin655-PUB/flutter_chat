@@ -9,7 +9,7 @@ import 'session.dart';
 /// opening the chat: what a push needs. Gives the messages fetched.
 Future<List<Message>> pull(ChatSession s, String threadId, {required int upTo}) async {
   final local = s.config.local, remote = s.config.remoteOf(threadId);
-  var synced = await local.synced(s.uid, threadId);
+  var synced = await kept(s.config, 'push synced', () => local.synced(s.uid, threadId), 0);
   final fetched = <Message>[];
   while (synced < upTo) {
     final page = await guard<ChatPage<Message>>(s.config, 'push pull', () => remote.since(threadId, synced, limit: s.config.limits.page));

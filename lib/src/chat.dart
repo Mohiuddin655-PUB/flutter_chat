@@ -75,9 +75,6 @@ class Chat with _ChatMembers, _ChatActions {
   /// Who else is typing now.
   ValueListenable<Set<String>> get typing => _live.typing;
 
-  /// The replies to [root] (its reply thread), oldest first.
-  List<Message> replies(String root) => [for (final m in _messages.value) if (m.root == root) m];
-
   /// The user is typing: the others see it until a few seconds after the last key.
   void type() => _live.typed();
 
@@ -102,8 +99,8 @@ class Chat with _ChatMembers, _ChatActions {
   Future<void> resume(InboxEntry? row) async {
     if (row != null) follow(row);
     final local = _s.config.local;
-    _synced = await local.synced(_s.uid, id);
-    _keep(await local.messages(_s.uid, id, limit: _s.config.limits.page));
+    _synced = await kept(_s.config, 'chat synced', () => local.synced(_s.uid, id), 0);
+    _keep(await kept(_s.config, 'chat kept', () => local.messages(_s.uid, id, limit: _s.config.limits.page), const <Message>[]));
     _outbox.items.addListener(_show);
     _subs.add(_outbox.sent.listen((m) {
       if (m.threadId != id) return;
@@ -238,7 +235,7 @@ class Chat with _ChatMembers, _ChatActions {
   Future<bool> more() async {
     final oldest = _kept.values.where((m) => m.seq > 0).fold<int?>(null, (a, m) => a == null || m.seq < a ? m.seq : a);
     if (oldest == null || oldest <= 1) return false;
-    final local = await _s.config.local.messages(_s.uid, id, before: oldest, limit: _s.config.limits.page);
+    final local = await kept(_s.config, 'chat kept', () => _s.config.local.messages(_s.uid, id, before: oldest, limit: _s.config.limits.page), const <Message>[]);
     if (local.isNotEmpty) {
       _keep(local);
       _show();
@@ -273,10 +270,10 @@ class Chat with _ChatMembers, _ChatActions {
     final checked = await _s.beforeSend(id, content);
     if (checked == null || !checked.fits(_s.config.limits)) return const SendInvalid(ChatFailure.invalid);
     // Its files copied where they stay until they go (the picker's or recorder's copy may not).
-    final kept = <ChatFile>[];
+    final copies = <ChatFile>[];
     for (final f in checked.files) {
       final local = f.local;
-      kept.add(local == null ? f : f.at(await _s.config.local.keepFile(_s.uid, local)));
+      copies.add(local == null ? f : f.at(await kept(_s.config, 'chat keep file', () => _s.config.local.keepFile(_s.uid, local), local)));
     }
     final now = DateTime.now();
     final message = Message(
@@ -286,7 +283,7 @@ class Chat with _ChatMembers, _ChatActions {
       at: now,
       forwarded: forwarded,
       expiresAt: expires == null ? null : now.add(expires),
-      content: kept.isEmpty ? checked : checked.withFiles(kept),
+      content: copies.isEmpty ? checked : checked.withFiles(copies),
       replyTo: replyTo,
       root: root,
       status: MessageStatus.sending,

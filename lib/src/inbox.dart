@@ -63,8 +63,9 @@ class Inbox {
     close();
     _s = s;
     _window = s.config.limits.inbox;
-    _marks.value = await s.config.local.marks(s.uid);
-    _rows[s.config.remote] = {for (final r in await s.config.local.inbox(s.uid)) r.threadId: r};
+    _marks.value = await kept(s.config, 'inbox marks', () => s.config.local.marks(s.uid), const InboxMarks());
+    final rows = await kept(s.config, 'inbox kept', () => s.config.local.inbox(s.uid), const <InboxEntry>[]);
+    _rows[s.config.remote] = {for (final r in rows) r.threadId: r};
     await _show();
     _listen();
   }

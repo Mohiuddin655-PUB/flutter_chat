@@ -26,6 +26,17 @@ Future<void> quietly(MessagingConfig config, String where, Future<void> Function
   }
 }
 
+/// What [call] reads from this phone's store, or [fallback] when it fails (told to the middleware, [where]): a store
+/// that breaks never stops a login or a chat; the server is the truth.
+Future<T> kept<T>(MessagingConfig config, String where, Future<T> Function() call, T fallback) async {
+  try {
+    return await call().timeout(config.limits.timeout);
+  } on Object catch (error, stack) {
+    tell(config, error, stack, where);
+    return fallback;
+  }
+}
+
 /// [error] at [where] told to the middleware's onError.
 void tell(MessagingConfig config, Object error, StackTrace stack, String where) {
   for (final m in config.middleware) {

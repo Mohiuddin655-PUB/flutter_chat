@@ -1,3 +1,8 @@
+## 1.1.2
+
+- A phone store (ChatLocal) that fails to read never stops a login, an open chat or a push: what it can't give is
+  taken as empty (the server fills it), and onError is told.
+
 ## 1.1.1
 
 - The inbox asks again, after 5 s, for people its ChatPeople couldn't tell (the call failed, offline say), instead

@@ -50,6 +50,7 @@ class FakeNotifier extends ChatNotifier {
 }
 
 void main() {
+  group('broken store', brokenLocalTests);
   late MemoryRemote remote;
   late FakeUser user;
   late FakePeople people;
@@ -114,4 +115,34 @@ void main() {
     await Messaging.i.wake();
     expect(await Messaging.i.drain(timeout: const Duration(seconds: 1)), isTrue);
   });
+}
+
+/// A phone store whose reads all fail (a broken database).
+class BrokenLocal extends MemoryLocal {
+  @override
+  Future<InboxMarks> marks(String uid) => Future.error(StateError('broken'));
+  @override
+  Future<List<InboxEntry>> inbox(String uid) => Future.error(StateError('broken'));
+  @override
+  Future<List<OutboxItem>> outbox(String uid) => Future.error(StateError('broken'));
+}
+
+void brokenLocalTests() {
+  test('a broken phone store never stops a login: the server fills the inbox', () async {
+    final remote = MemoryRemote();
+    final errors = <String>[];
+    await Messaging.init(MessagingConfig(remote: remote, local: BrokenLocal(), middleware: [_Errors(errors)]));
+    expect((await Messaging.i.login(me)).ok, isTrue);
+    await remote.pair(you, me);
+    await settle();
+    expect(Messaging.i.inbox.chats.value, hasLength(1));
+    expect(errors, containsAll(['inbox marks', 'inbox kept', 'outbox kept']));
+  });
+}
+
+class _Errors extends ChatMiddleware {
+  _Errors(this.errors);
+  final List<String> errors;
+  @override
+  void onError(Object error, StackTrace stack, String where) => errors.add(where);
 }

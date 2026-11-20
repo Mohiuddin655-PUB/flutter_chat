@@ -48,7 +48,7 @@ class Outbox {
 
   /// What this phone kept loaded, then sent in turn.
   Future<void> start() async {
-    items.value = await _s.config.local.outbox(_s.uid);
+    items.value = await kept(_s.config, 'outbox kept', () => _s.config.local.outbox(_s.uid), const <OutboxItem>[]);
     _changed();
     unawaited(_run());
   }
