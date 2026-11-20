@@ -125,10 +125,23 @@ class Messaging with _MessagingLive, _MessagingPeople {
 
   Future<void> _signed(String? id) => id == null || id.isEmpty ? logout() : login(id);
 
-  /// [userId]'s inbox and outbox started; another user signed in before is signed out first.
+  /// [userId]'s inbox and outbox started; another user signed in before is signed out first. Asked again while it
+  /// runs for the same user, it gives the same login: done only once their outbox is loaded.
   Future<ChatResult<void>> login(String userId) async {
     if (!ChatIds.valid(userId)) return const ChatFailed(ChatFailure.invalid);
-    if (_session?.uid == userId) return const ChatOk(null);
+    if (_session?.uid == userId) return _starting ?? const ChatOk(null);
+    final starting = _starting = _start(userId);
+    try {
+      return await starting;
+    } finally {
+      if (_starting == starting) _starting = null;
+    }
+  }
+
+  /// The login running now, if any.
+  Future<ChatResult<void>>? _starting;
+
+  Future<ChatResult<void>> _start(String userId) async {
     await logout();
     final s = _session = ChatSession(userId, _config, _events);
     final outbox = _outbox = Outbox(s);

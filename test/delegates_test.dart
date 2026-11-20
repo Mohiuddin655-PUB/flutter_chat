@@ -42,6 +42,10 @@ class FakePeople extends ChatPeople {
 class FakeNotifier extends ChatNotifier {
   final shown = <ChatNotice>[];
   final uploads = <int>[];
+  int scheduled = 0;
+
+  @override
+  Future<void> schedule() async => scheduled++;
 
   @override
   Future<void> show(ChatNotice notice) async => shown.add(notice);
@@ -95,6 +99,15 @@ void main() {
     expect(Messaging.i.inbox.chats.value.single.person, isNull);
     await Future<void>.delayed(const Duration(seconds: 6));
     expect(Messaging.i.inbox.chats.value.single.person?.name, 'Person $you');
+  });
+
+  test('a message kept to send asks for the background job at once', () async {
+    final chat = (await Messaging.i.start(const Thread(you))).value!;
+    remote.reachable = false;
+    unawaited(chat.send(const TextMessage('later')));
+    await settle();
+    expect(notifier.scheduled, greaterThan(0));
+    remote.reachable = true;
   });
 
   test('a push to show reaches the notifier, with its person', () async {

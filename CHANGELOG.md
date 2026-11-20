@@ -1,3 +1,10 @@
+## 1.1.3
+
+- Messaging.i.login asked again for the same user while a login runs gives that login, done once the outbox is
+  loaded (a background job's drain no longer finds it empty).
+- The outbox asks ChatNotifier.schedule as soon as a message is kept to send, not only after a try fails: the app may
+  be gone before the send ends.
+
 ## 1.1.2
 
 - A phone store (ChatLocal) that fails to read never stops a login, an open chat or a push: what it can't give is

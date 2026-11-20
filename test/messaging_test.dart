@@ -247,4 +247,23 @@ void main() {
     expect((await Messaging.i.start(const Thread(you))).failure, ChatFailure.signedOut);
     expect((await Messaging.i.block(you)).failure, ChatFailure.signedOut);
   });
+
+  test('a second login for the same user waits for the first: the outbox is loaded by then', () async {
+    final remote = MemoryRemote();
+    final local = MemoryLocal();
+    final thread = (await remote.pair('1001', '1002')).value!;
+    await local.saveOutbox('1001', [
+      OutboxItem(
+        message: Message(id: ChatIds.next(), threadId: thread.id, from: '1001', at: DateTime.now(), content: const TextMessage('waiting')),
+        members: thread.members,
+      ),
+    ]);
+    remote.reachable = false;
+    await Messaging.init(MessagingConfig(remote: remote, local: local));
+    final first = Messaging.i.login('1001');
+    await Messaging.i.login('1001');
+    expect(Messaging.i.waiting.value, hasLength(1));
+    await first;
+    remote.reachable = true;
+  });
 }

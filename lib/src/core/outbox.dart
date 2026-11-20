@@ -57,7 +57,8 @@ class Outbox {
   Future<SendResult> add(OutboxItem item) {
     final done = _waiters[item.id] = Completer<SendResult>();
     items.value = [...items.value.where((i) => i.id != item.id), item];
-    unawaited(_save().then((_) => _run()));
+    // Kept first, then the background job asked for at once: the app may be gone before this send ends.
+    unawaited(_save().then((_) => quietly(_s.config, 'outbox schedule', _s.config.notifier.schedule)).then((_) => _run()));
     return done.future;
   }
 
