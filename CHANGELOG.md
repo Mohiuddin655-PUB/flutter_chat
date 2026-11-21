@@ -1,3 +1,10 @@
+## 3.0.0
+
+- ChatLocal.changeOutbox: the outbox changed as the store keeps it now, read and written at once. Every outbox change
+  goes through it, so the app and its background job no longer write their own whole list over each other's (which
+  lost new messages and brought back sent ones).
+- A runner that takes the lease reads the kept outbox again before it sends.
+
 ## 2.0.0
 
 - The contracts (testChatRemote, testChatFiles, testChatLocal) take a ContractRunner made of the app's own test

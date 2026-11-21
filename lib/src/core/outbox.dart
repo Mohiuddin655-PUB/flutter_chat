@@ -58,15 +58,16 @@ class Outbox {
     final done = _waiters[item.id] = Completer<SendResult>();
     items.value = [...items.value.where((i) => i.id != item.id), item];
     // Kept first, then the background job asked for at once: the app may be gone before this send ends.
-    unawaited(_save().then((_) => quietly(_s.config, 'outbox schedule', _s.config.notifier.schedule)).then((_) => _run()));
+    unawaited(_change((kept) => [...kept.where((i) => i.id != item.id), item]).then((_) => quietly(_s.config, 'outbox schedule', _s.config.notifier.schedule)).then((_) => _run()));
     return done.future;
   }
 
   /// A failed message tried again, with the same id.
   Future<SendResult> retry(String id) {
     final done = _waiters[id] = Completer<SendResult>();
-    _update(id, (i) => i.copyWith(retry: true, message: i.message.copyWith(status: MessageStatus.sending)));
-    unawaited(_save().then((_) => _run()));
+    OutboxItem again(OutboxItem i) => i.copyWith(retry: true, message: i.message.copyWith(status: MessageStatus.sending));
+    _update(id, again);
+    unawaited(_change((kept) => _with(kept, id, again)).then((_) => _run()));
     return done.future;
   }
 
@@ -77,7 +78,7 @@ class Outbox {
     items.value = [...items.value.where((i) => i.id != id)];
     _progress(id, null);
     _finish(id, const SendInvalid(ChatFailure.canceled));
-    await _save();
+    await _change((kept) => [...kept.where((i) => i.id != id)]);
     await _drop(item);
     await quietly(_s.config, 'outbox cancel', () => _s.config.files.cancel(item.message.threadId, id));
   }
@@ -122,6 +123,8 @@ class Outbox {
       _later();
       return;
     }
+    // The other runner may have sent, added or dropped messages since this one last looked (chat_background 12).
+    items.value = await kept(_s.config, 'outbox kept', () => _s.config.local.outbox(_s.uid), items.value);
     final renew = Timer.periodic(_renew, (_) => unawaited(_lease()));
     try {
       while (!_closed) {
@@ -176,9 +179,10 @@ class Outbox {
         files[batch[i]] = (put as ChatOk<ChatFile>).value;
         done.remove(batch[i]);
       }
-      current = current.copyWith(up: {...current.up, ...batch}, message: current.message.copyWith(content: current.message.content.withFiles(files)));
-      _update(current.id, (_) => current);
-      await _save();
+      final up = current = current.copyWith(up: {...current.up, ...batch}, message: current.message.copyWith(content: current.message.content.withFiles(files)));
+      await _change((kept) => _with(kept, up.id, (_) => up));
+      // Dropped meanwhile (by the other runner): it isn't sent.
+      if (!items.value.any((i) => i.id == up.id)) return true;
     }
     final message = current.message.copyWith(status: MessageStatus.sent);
     final ChatResult<Message> result;
@@ -192,10 +196,10 @@ class Outbox {
     }
     if (result case ChatFailed(:final failure)) return _failed(current, failure);
     final kept = (result as ChatOk<Message>).value.copyWith(content: message.content);
-    items.value = [...items.value.where((i) => i.id != current.id)];
-    _progress(current.id, null);
+    final sentId = current.id;
+    await _change((list) => [...list.where((i) => i.id != sentId)]);
+    _progress(sentId, null);
     await _drop(item);
-    await _save();
     _misses = 0;
     if (!_sent.isClosed) _sent.add(kept);
     _s.emit(ChatEvent(ChatEventKind.sent, threadId: kept.threadId, messageId: kept.id));
@@ -205,8 +209,7 @@ class Outbox {
 
   Future<bool> _failed(OutboxItem item, ChatFailure failure) async {
     if (failure == ChatFailure.unreachable || failure == ChatFailure.unknown) {
-      _update(item.id, (i) => i.copyWith(tries: i.tries + 1));
-      await _save();
+      await _change((kept) => _with(kept, item.id, (i) => i.copyWith(tries: i.tries + 1)));
       // Everything waiting is queued now: none goes before this one.
       for (final waiting in items.value.where((i) => i.waiting)) {
         _finish(waiting.id, SendQueued(waiting.message));
@@ -214,9 +217,8 @@ class Outbox {
       return false;
     }
     final failed = item.copyWith(failure: failure, message: item.message.copyWith(status: MessageStatus.failed));
-    _update(item.id, (_) => failed);
+    await _change((kept) => _with(kept, item.id, (_) => failed));
     _progress(item.id, null);
-    await _save();
     _s.emit(ChatEvent(ChatEventKind.failed, threadId: item.message.threadId, messageId: item.id, failure: failure));
     _finish(item.id, SendRefused(failed.message, failure));
     return true;
@@ -247,8 +249,17 @@ class Outbox {
     }
   }
 
-  void _update(String id, OutboxItem Function(OutboxItem item) change) =>
-      items.value = [for (final i in items.value) i.id == id ? change(i) : i];
+  void _update(String id, OutboxItem Function(OutboxItem item) change) => items.value = _with(items.value, id, change);
+
+  static List<OutboxItem> _with(List<OutboxItem> list, String id, OutboxItem Function(OutboxItem item) change) => [
+    for (final i in list) i.id == id ? change(i) : i,
+  ];
+
+  /// [change] made on the outbox as this phone keeps it now, so neither runner loses what the other did
+  /// (chat_background 13); shown as written.
+  Future<void> _change(List<OutboxItem> Function(List<OutboxItem> kept) change) async {
+    items.value = await kept(_s.config, 'outbox change', () => _s.config.local.changeOutbox(_s.uid, change), change(items.value));
+  }
 
   void _progress(String id, double? done) {
     final next = {...progress.value};
@@ -260,8 +271,6 @@ class Outbox {
     final waiter = _waiters.remove(id);
     if (waiter != null && !waiter.isCompleted) waiter.complete(result);
   }
-
-  Future<void> _save() => quietly(_s.config, 'outbox save', () => _s.config.local.saveOutbox(_s.uid, items.value));
 
   void _changed() {
     final waiting = items.value.where((i) => i.waiting).length;

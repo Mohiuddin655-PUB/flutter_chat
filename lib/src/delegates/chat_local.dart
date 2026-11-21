@@ -38,6 +38,9 @@ abstract interface class ChatLocal {
   Future<List<OutboxItem>> outbox(String uid);
   /// [uid]'s outbox kept, in place of the one before.
   Future<void> saveOutbox(String uid, List<OutboxItem> items);
+  /// [uid]'s outbox as kept now changed by [change] and kept, read and written at once (one transaction in a lasting
+  /// store), so the app and its background job never write over each other's changes; gives it as kept.
+  Future<List<OutboxItem>> changeOutbox(String uid, List<OutboxItem> Function(List<OutboxItem> kept) change);
 
   /// What [uid] set on their rows.
   Future<InboxMarks> marks(String uid);

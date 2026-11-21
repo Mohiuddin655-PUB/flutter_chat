@@ -77,6 +77,10 @@ class MemoryLocal implements ChatLocal {
   Future<void> saveOutbox(String uid, List<OutboxItem> items) async => _outbox[uid] = [...items];
 
   @override
+  Future<List<OutboxItem>> changeOutbox(String uid, List<OutboxItem> Function(List<OutboxItem> kept) change) async =>
+      _outbox[uid] = [...change([...?_outbox[uid]])];
+
+  @override
   Future<InboxMarks> marks(String uid) async => _marks[uid] ?? const InboxMarks();
 
   @override
