@@ -47,9 +47,10 @@ mixin _MessagingLive {
     final show = top?.id != p.threadId && message.from != s.uid && !message.content.silent && !blocked &&
         !_inbox.marks.value.isMuted(p.threadId, DateTime.now());
     var person = _inbox.person(message.from);
-    if (person == null && _config.people != null) {
+    // One shown says who it is as they are now; the inbox's stands when that can't be told.
+    if (show && _config.people != null) {
       try {
-        person = (await _config.people!.people([message.from]))[message.from];
+        person = (await _config.people!.people([message.from]).timeout(_config.limits.timeout))[message.from] ?? person;
       } on Object catch (error, stack) {
         tell(_config, error, stack, 'push people');
       }

@@ -1,3 +1,8 @@
+## 3.1.0
+
+- ChatPeople.known: who people are for the inbox's list, where one the app has kept will do (people unless the app
+  says otherwise). A push that is shown asks ChatPeople.people each time, so it names the sender as they are now.
+
 ## 3.0.0
 
 - ChatLocal.changeOutbox: the outbox changed as the store keeps it now, read and written at once. Every outbox change

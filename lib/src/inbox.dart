@@ -153,7 +153,7 @@ class Inbox {
     if (people == null || unknown.isEmpty) return;
     try {
       // A call that never answers would stop the rows from ever showing their people.
-      _people.addAll(await people.people(unknown).timeout(s.config.limits.timeout));
+      _people.addAll(await people.known(unknown).timeout(s.config.limits.timeout));
     } on Object catch (error, stack) {
       tell(s.config, error, stack, 'inbox people');
     }
