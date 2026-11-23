@@ -233,20 +233,6 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {requir
       expect(heard.last.contains(a), false);
     });
 
-    test('presence: online, then gone with when', () async {
-      final heard = <Map<String, ChatPresence>>[];
-      final sub = r(b).watchPresence([a]).listen(heard.add);
-      await wait();
-      await r(a).presence(a, online: true);
-      await wait();
-      expect(heard.last[a]!.online, true);
-      await r(a).presence(a, online: false);
-      await wait();
-      await sub.cancel();
-      expect(heard.last[a]!.online, false);
-      expect(heard.last[a]!.lastSeen != null, true);
-    });
-
     test('a device gets pushes at its token, and stops', () async {
       expect((await r(a).device(a, 'phone-1', 'token-1')).ok, true);
       expect((await r(a).device(a, 'phone-1', 'token-2')).ok, true);

@@ -59,19 +59,4 @@ mixin _MessagingLive {
     if (show) await quietly(_config, 'push show', () => _config.notifier.show(notice));
     return ChatOk(notice);
   }
-
-  /// The user is here (the app came to the front): the others see them online.
-  Future<ChatResult<void>> online() => _presence(true);
-
-  /// The user went (the app went to the back): the others see when they last were here.
-  Future<ChatResult<void>> offline() => _presence(false);
-
-  Future<ChatResult<void>> _presence(bool on) async {
-    final s = _session;
-    if (s == null) return const ChatFailed(ChatFailure.signedOut);
-    return guard(_config, 'presence', () => _config.remote.presence(s.uid, online: on));
-  }
-
-  /// Whether each of [ids] is here, and when they last were, as it changes.
-  Stream<Map<String, ChatPresence>> presence(List<String> ids) => _config.remote.watchPresence(ids.where(ChatIds.valid).toList());
 }

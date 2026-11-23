@@ -8,14 +8,3 @@ class ChatReceipt {
   /// The last seq they looked at.
   final int seen;
 }
-
-/// Whether someone is here now, and when they last were.
-class ChatPresence {
-  /// Here now ([online]), or last here at [lastSeen].
-  const ChatPresence({this.online = false, this.lastSeen});
-
-  /// Here now.
-  final bool online;
-  /// When they last were here, when known.
-  final DateTime? lastSeen;
-}

@@ -12,7 +12,6 @@ import 'ids.dart';
 import 'inbox.dart';
 import 'models/chat_event.dart';
 import 'models/chat_failure.dart';
-import 'models/chat_live.dart';
 import 'models/chat_page.dart';
 import 'models/chat_push.dart';
 import 'models/chat_report.dart';

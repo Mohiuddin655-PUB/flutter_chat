@@ -1,3 +1,8 @@
+## 4.0.0
+
+- Presence leaves the package: Messaging.i.online, offline and presence, ChatRemote.presence and watchPresence,
+  and ChatPresence are gone. Who is online is presence_kit's.
+
 ## 3.1.0
 
 - ChatPeople.known: who people are for the inbox's list, where one the app has kept will do (people unless the app

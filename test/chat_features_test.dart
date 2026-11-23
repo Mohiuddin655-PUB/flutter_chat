@@ -97,16 +97,4 @@ void main() {
     expect(typing.last, contains(me));
     await sub.cancel();
   });
-
-  test('online, then gone', () async {
-    final heard = <Map<String, ChatPresence>>[];
-    final sub = Messaging.i.presence([me]).listen(heard.add);
-    await Messaging.i.online();
-    await settle();
-    expect(heard.last[me]!.online, isTrue);
-    await Messaging.i.offline();
-    await settle();
-    expect(heard.last[me]!.online, isFalse);
-    await sub.cancel();
-  });
 }

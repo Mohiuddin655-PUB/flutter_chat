@@ -66,12 +66,6 @@ abstract interface class ChatRemote {
   /// Who is typing in [threadId], each time it changes.
   Stream<Set<String>> watchTyping(String threadId);
 
-  /// [uid] here now ([online]) or gone (when they went is kept).
-  Future<ChatResult<void>> presence(String uid, {required bool online});
-
-  /// Whether each of [ids] is here, and when they last were, each time one changes.
-  Stream<Map<String, ChatPresence>> watchPresence(List<String> ids);
-
   /// [uid]'s device [deviceId] gets pushes at [token] (a push service's address); a null [token] stops them.
   Future<ChatResult<void>> device(String uid, String deviceId, String? token);
 

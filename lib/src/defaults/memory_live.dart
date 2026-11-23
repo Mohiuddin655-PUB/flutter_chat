@@ -2,11 +2,10 @@ import 'dart:async';
 
 import '../models/chat_live.dart';
 
-/// [MemoryRemote]'s passing state: receipts, who types, and who is here.
+/// [MemoryRemote]'s passing state: receipts and who types.
 class MemoryLive {
   final _receipts = <String, Map<String, ChatReceipt>>{};
   final _typing = <String, Set<String>>{};
-  final _presence = <String, ChatPresence>{};
   final _changes = StreamController<void>.broadcast();
 
   /// [uid]'s receipt in [threadId] moved on to at least [delivered] and [seen].
@@ -23,12 +22,6 @@ class MemoryLive {
   void typing(String threadId, String uid, bool on) {
     final set = _typing[threadId] ??= {};
     on ? set.add(uid) : set.remove(uid);
-    _changes.add(null);
-  }
-
-  /// [uid] here, or gone (now).
-  void presence(String uid, bool online) {
-    _presence[uid] = ChatPresence(online: online, lastSeen: DateTime.now());
     _changes.add(null);
   }
 
@@ -59,6 +52,4 @@ class MemoryLive {
   Map<String, ChatReceipt> receiptsOf(String threadId) => {...?_receipts[threadId]};
   /// Who is typing in [threadId].
   Set<String> typingIn(String threadId) => {...?_typing[threadId]};
-  /// Whether each of [ids] is here, and when they last were.
-  Map<String, ChatPresence> presenceOf(List<String> ids) => {for (final id in ids) id: _presence[id] ?? const ChatPresence()};
 }
