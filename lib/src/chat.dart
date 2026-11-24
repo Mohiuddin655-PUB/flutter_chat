@@ -72,12 +72,6 @@ class Chat with _ChatMembers, _ChatActions {
   /// Every member's receipt: how far the chat is on their phone (delivered) and how far they looked (seen).
   ValueListenable<Map<String, ChatReceipt>> get receipts => _live.receipts;
 
-  /// Who else is typing now.
-  ValueListenable<Set<String>> get typing => _live.typing;
-
-  /// The user is typing: the others see it until a few seconds after the last key.
-  void type() => _live.typed();
-
   /// How far each of the user's messages' files are, 0 to 1, by message id.
   ValueListenable<Map<String, double>> get uploads => _outbox.progress;
 

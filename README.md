@@ -32,7 +32,7 @@ await Messaging.i.logout();
 Messages are `TextMessage` (with mentions), `ImageMessage`, `AudioMessage`, `VideoMessage`, `LinkMessage` and
 `CustomMessage`. On a message: `chat.edit`, `unsend`, `react`, `unreact`; replies in a thread with
 `send(…, root: id)` and `chat.replies(id)`. Live: `chat.receipts` (each member's delivered and seen),
-`chat.typing` and `chat.type()` (presence is presence_kit's, not here). Also `chat.pin`,
+(typing is typing_kit's and presence is presence_kit's, not here). Also `chat.pin`,
 `unpin` and `pinned`; `chat.forward(id, toThreadId)`; disappearing messages with `send(…, expires: duration)`;
 search with `Messaging.i.search(text)` (this phone) or `search(text, server: true)`. Pictures carry `width`,
 `height` and `blurhash` in their `ChatFile`.

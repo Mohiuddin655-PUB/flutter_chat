@@ -2,10 +2,9 @@ import 'dart:async';
 
 import '../models/chat_live.dart';
 
-/// [MemoryRemote]'s passing state: receipts and who types.
+/// [MemoryRemote]'s passing state: receipts.
 class MemoryLive {
   final _receipts = <String, Map<String, ChatReceipt>>{};
-  final _typing = <String, Set<String>>{};
   final _changes = StreamController<void>.broadcast();
 
   /// [uid]'s receipt in [threadId] moved on to at least [delivered] and [seen].
@@ -18,17 +17,9 @@ class MemoryLive {
     _changes.add(null);
   }
 
-  /// [uid] typing in [threadId], or stopped.
-  void typing(String threadId, String uid, bool on) {
-    final set = _typing[threadId] ??= {};
-    on ? set.add(uid) : set.remove(uid);
-    _changes.add(null);
-  }
-
   /// Everything of [threadId] dropped.
   void forget(String threadId) {
     _receipts.remove(threadId);
-    _typing.remove(threadId);
   }
 
   /// [read] now, then each time something changes; heard from the moment it is listened to.
@@ -50,6 +41,4 @@ class MemoryLive {
 
   /// Every member's receipt in [threadId].
   Map<String, ChatReceipt> receiptsOf(String threadId) => {...?_receipts[threadId]};
-  /// Who is typing in [threadId].
-  Set<String> typingIn(String threadId) => {...?_typing[threadId]};
 }

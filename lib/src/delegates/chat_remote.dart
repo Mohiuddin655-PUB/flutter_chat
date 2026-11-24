@@ -60,12 +60,6 @@ abstract interface class ChatRemote {
   /// Every member's receipt, each time one changes.
   Stream<Map<String, ChatReceipt>> watchReceipts(String threadId);
 
-  /// [uid] typing in [threadId] ([on]) or stopped; not kept (it goes when they do).
-  Future<ChatResult<void>> typing(String uid, String threadId, {required bool on});
-
-  /// Who is typing in [threadId], each time it changes.
-  Stream<Set<String>> watchTyping(String threadId);
-
   /// [uid]'s device [deviceId] gets pushes at [token] (a push service's address); a null [token] stops them.
   Future<ChatResult<void>> device(String uid, String deviceId, String? token);
 

@@ -96,13 +96,9 @@ class _ChatPageState extends State<ChatPage> {
             ),
           ),
         ),
-        ValueListenableBuilder(
-          valueListenable: chat.typing,
-          builder: (context, typing, _) => typing.isEmpty ? const SizedBox.shrink() : const Text('typing…'),
-        ),
         Row(
           children: [
-            Expanded(child: TextField(controller: _field, onChanged: (_) => chat.type(), onSubmitted: (_) => _send())),
+            Expanded(child: TextField(controller: _field, onSubmitted: (_) => _send())),
             IconButton(icon: const Icon(Icons.send), onPressed: _send),
           ],
         ),

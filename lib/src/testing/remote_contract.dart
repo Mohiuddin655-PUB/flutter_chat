@@ -219,20 +219,6 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {requir
       expect((await r(c).deliver(c, t.id, 3)).ok, false);
     });
 
-    test('typing: the others see who types, until they stop', () async {
-      final t = await pair();
-      final heard = <Set<String>>[];
-      final sub = r(b).watchTyping(t.id).listen(heard.add);
-      await wait();
-      await r(a).typing(a, t.id, on: true);
-      await wait();
-      expect(heard.last.contains(a), true);
-      await r(a).typing(a, t.id, on: false);
-      await wait();
-      await sub.cancel();
-      expect(heard.last.contains(a), false);
-    });
-
     test('a device gets pushes at its token, and stops', () async {
       expect((await r(a).device(a, 'phone-1', 'token-1')).ok, true);
       expect((await r(a).device(a, 'phone-1', 'token-2')).ok, true);

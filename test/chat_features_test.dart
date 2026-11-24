@@ -86,15 +86,9 @@ void main() {
     expect(await chat.send(TextMessage('hey', mentions: [for (var n = 0; n < 51; n++) '${2000 + n}'])), isA<SendInvalid>());
   });
 
-  test('messages that came are marked delivered, and the user\'s typing is seen', () async {
-    final typing = <Set<String>>[];
-    final sub = remote.watchTyping(chat.id).listen(typing.add);
+  test('messages that came are marked delivered', () async {
     await theySend(const TextMessage('there?'));
     await settle();
     expect(chat.receipts.value[me]?.delivered, 1);
-    chat.type();
-    await settle();
-    expect(typing.last, contains(me));
-    await sub.cancel();
   });
 }

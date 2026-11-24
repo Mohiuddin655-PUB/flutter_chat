@@ -1,6 +1,6 @@
 part of 'memory_remote.dart';
 
-/// [MemoryRemote]'s passing state and push addresses: receipts, typing and devices.
+/// [MemoryRemote]'s passing state and push addresses: receipts and devices.
 mixin _MemoryLiveParts {
   final _live = MemoryLive();
 
@@ -18,15 +18,6 @@ mixin _MemoryLiveParts {
   }
 
   Stream<Map<String, ChatReceipt>> watchReceipts(String threadId) => _live.watch(() => _live.receiptsOf(threadId));
-
-  Future<ChatResult<void>> typing(String uid, String threadId, {required bool on}) async {
-    if (_offline<void>() case final failed?) return failed;
-    if (!_member(threadId, uid)) return const ChatFailed(ChatFailure.refused);
-    _live.typing(threadId, uid, on);
-    return const ChatOk(null);
-  }
-
-  Stream<Set<String>> watchTyping(String threadId) => _live.watch(() => _live.typingIn(threadId));
 
   Future<ChatResult<void>> device(String uid, String deviceId, String? token) async {
     if (_offline<void>() case final failed?) return failed;

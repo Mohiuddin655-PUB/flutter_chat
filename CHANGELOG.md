@@ -1,3 +1,8 @@
+## 5.0.0
+
+- Typing leaves the package: Chat.typing and Chat.type, and ChatRemote.typing and watchTyping, are gone. Who is
+  typing is typing_kit's.
+
 ## 4.0.0
 
 - Presence leaves the package: Messaging.i.online, offline and presence, ChatRemote.presence and watchPresence,
