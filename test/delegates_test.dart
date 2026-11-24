@@ -25,17 +25,10 @@ class FakeUser extends ChatUser {
 class FakePeople extends ChatPeople {
   int asked = 0;
 
-  /// Calls that throw first (offline).
-  int failing = 0;
-
   @override
-  Future<Map<String, ChatPerson>> people(List<String> ids) async {
+  Future<ChatPerson?> person(String id) async {
     asked++;
-    if (failing > 0) {
-      failing--;
-      throw StateError('offline');
-    }
-    return {for (final id in ids) id: ChatPerson(id: id, name: 'Person $id', extra: {'cover': 'c$id'})};
+    return ChatPerson(id: id, name: 'Person $id');
   }
 }
 
@@ -78,27 +71,12 @@ void main() {
     expect(Messaging.i.user, you);
   });
 
-  test('inbox rows carry their person, asked once until a refresh', () async {
+  test('the inbox asks nobody who people are: the app draws its rows itself', () async {
     await remote.pair(you, me);
     await settle();
-    final row = Messaging.i.inbox.chats.value.single;
-    expect(row.person?.name, 'Person $you');
-    expect(row.person?.extra['cover'], 'c$you');
-    final asked = people.asked;
-    await remote.send(Message(id: ChatIds.next(), threadId: row.threadId, from: you, at: DateTime.now(), content: const TextMessage('x')), [me, you]);
-    await settle();
-    expect(people.asked, asked);
+    expect(Messaging.i.inbox.chats.value, hasLength(1));
     await Messaging.i.inbox.refresh();
-    expect(people.asked, greaterThan(asked));
-  });
-
-  test('people not known because their call failed are asked again', () async {
-    people.failing = 1;
-    await remote.pair(you, me);
-    await settle();
-    expect(Messaging.i.inbox.chats.value.single.person, isNull);
-    await Future<void>.delayed(const Duration(seconds: 6));
-    expect(Messaging.i.inbox.chats.value.single.person?.name, 'Person $you');
+    expect(people.asked, 0);
   });
 
   test('a message kept to send asks for the background job at once', () async {
@@ -113,7 +91,10 @@ void main() {
   test('a push to show reaches the notifier, with its person', () async {
     final thread = (await remote.pair(you, me)).value!;
     await settle();
-    final m = (await remote.send(Message(id: ChatIds.next(), threadId: thread.id, from: you, at: DateTime.now(), content: const TextMessage('hi')), [me, you])).value!;
+    final m = (await remote.send(Message(id: ChatIds.next(), threadId: thread.id, from: you, at: DateTime.now(), content: const TextMessage('hi')), [
+      me,
+      you,
+    ])).value!;
     await Messaging.i.push(ChatPush(threadId: thread.id, messageId: m.id, seq: m.seq).toData());
     expect(notifier.shown.single.person?.name, 'Person $you');
   });

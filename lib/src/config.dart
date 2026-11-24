@@ -52,8 +52,10 @@ class MessagingConfig {
 
   /// Tells the user about messages and uploads, and schedules the background job.
   final ChatNotifier notifier;
+
   /// Who blocked whom.
   final ChatBlocks blocks;
+
   /// Where reports go.
   final ChatReports reports;
 
@@ -69,7 +71,7 @@ class MessagingConfig {
   /// Who is signed in: given, the package logs them in and out itself (else the app calls login and logout).
   final ChatUser? user;
 
-  /// Who people are: given, inbox rows and pushes carry them.
+  /// Who people are, asked only for a push's sender; none: pushes carry no person.
   final ChatPeople? people;
 
   /// End-to-end encryption, when the app gives one.

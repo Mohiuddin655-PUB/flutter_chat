@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'core/guard.dart';
 import 'core/session.dart';
 import 'delegates/chat_remote.dart';
-import 'models/chat_person.dart';
 import 'models/chat_thread.dart';
 import 'models/inbox_entry.dart';
 import 'models/inbox_marks.dart';
@@ -42,9 +41,6 @@ class Inbox {
   bool _full = false;
   Timer? _again;
 
-  /// Asks again for people not known yet (their ChatPeople call failed: offline, say).
-  Timer? _peopleAgain;
-
   /// Called by [Messaging] when a row changes (an open chat follows its row).
   void Function(InboxEntry row)? onRow;
 
@@ -78,11 +74,18 @@ class Inbox {
     }
     _subs.clear();
     for (final remote in [s.config.remote, for (final e in s.config.extensions) e.remote]) {
-      _subs.add(remote.watchInbox(s.uid, limit: _window).listen((rows) => unawaited(_heard(remote, rows)), onError: (Object e, StackTrace st) {
-        tell(s.config, e, st, 'inbox watch');
-        _again?.cancel();
-        _again = Timer(const Duration(seconds: 5), _listen);
-      }));
+      _subs.add(
+        remote
+            .watchInbox(s.uid, limit: _window)
+            .listen(
+              (rows) => unawaited(_heard(remote, rows)),
+              onError: (Object e, StackTrace st) {
+                tell(s.config, e, st, 'inbox watch');
+                _again?.cancel();
+                _again = Timer(const Duration(seconds: 5), _listen);
+              },
+            ),
+      );
     }
   }
 
@@ -92,7 +95,10 @@ class Inbox {
     final before = _rows[remote] ?? const {};
     if (remote == s.config.remote) _full = rows.length < _window;
     // A hidden row comes back with its next message.
-    final back = {for (final r in rows) if (_marks.value.hidden.contains(r.threadId) && r.seq > (before[r.threadId]?.seq ?? r.seq)) r.threadId};
+    final back = {
+      for (final r in rows)
+        if (_marks.value.hidden.contains(r.threadId) && r.seq > (before[r.threadId]?.seq ?? r.seq)) r.threadId,
+    };
     if (back.isNotEmpty) await _mark(_marks.value.copyWith(hidden: {..._marks.value.hidden}..removeAll(back)));
     // The rows heard are all of them down to the oldest heard (all of them when fewer than asked): one kept from
     // that range and not heard any more was taken away (the user left, was taken out, or the chat was wiped).
@@ -127,40 +133,18 @@ class Inbox {
     } on Object catch (error, stack) {
       tell(s.config, error, stack, 'inbox blocks');
     }
-    await _knowPeople(s, partners);
-    _peopleAgain?.cancel();
-    if (s.config.people != null && partners.any((p) => !_people.containsKey(p))) {
-      _peopleAgain = Timer(const Duration(seconds: 5), () => unawaited(_show()));
-    }
     final marks = _marks.value, now = DateTime.now();
-    final shown = [
-      for (final r in all)
-        if (!marks.hidden.contains(r.threadId) && !(r.kind == ChatKind.thread && _blocked.contains(r.partner))) r.copyWith(person: _people[r.partner]),
-    ]..sort((a, b) {
-      final pinned = (marks.pinned.contains(b.threadId) ? 1 : 0) - (marks.pinned.contains(a.threadId) ? 1 : 0);
-      return pinned != 0 ? pinned : b.at.compareTo(a.at);
-    });
+    final shown =
+        [
+          for (final r in all)
+            if (!marks.hidden.contains(r.threadId) && !(r.kind == ChatKind.thread && _blocked.contains(r.partner))) r,
+        ]..sort((a, b) {
+          final pinned = (marks.pinned.contains(b.threadId) ? 1 : 0) - (marks.pinned.contains(a.threadId) ? 1 : 0);
+          return pinned != 0 ? pinned : b.at.compareTo(a.at);
+        });
     _chats.value = shown;
     _unread.value = shown.where((r) => (r.unread > 0 || marks.flagged.contains(r.threadId)) && !marks.isMuted(r.threadId, now)).length;
   }
-
-  /// Who the rows' partners are, as the app's ChatPeople told; each asked once until a refresh.
-  final _people = <String, ChatPerson>{};
-
-  Future<void> _knowPeople(ChatSession s, Set<String> ids) async {
-    final people = s.config.people;
-    final unknown = [for (final id in ids) if (!_people.containsKey(id)) id];
-    if (people == null || unknown.isEmpty) return;
-    try {
-      // A call that never answers would stop the rows from ever showing their people.
-      _people.addAll(await people.known(unknown).timeout(s.config.limits.timeout));
-    } on Object catch (error, stack) {
-      tell(s.config, error, stack, 'inbox people');
-    }
-  }
-
-  /// [id] as the app's ChatPeople told, when known.
-  ChatPerson? person(String id) => _people[id];
 
   /// The next older rows; false when there are no more.
   Future<bool> more() async {
@@ -173,26 +157,28 @@ class Inbox {
 
   /// Everything heard again (after being offline, or a pull to refresh).
   Future<void> refresh() async {
-    // People asked again (the app's own cache says what changed).
-    _people.clear();
     _listen();
     await _show();
   }
 
   /// Shown above the others.
   Future<void> pin(String id) => _mark(_marks.value.copyWith(pinned: {..._marks.value.pinned, id}));
+
   /// Not shown above the others any more.
   Future<void> unpin(String id) => _mark(_marks.value.copyWith(pinned: {..._marks.value.pinned}..remove(id)));
 
   /// Muted until [until] (for good when null): no notification, and not counted in [unread].
   Future<void> mute(String id, {DateTime? until}) => _mark(_marks.value.copyWith(muted: {..._marks.value.muted, id: until}));
+
   /// Notified and counted again.
   Future<void> unmute(String id) => _mark(_marks.value.copyWith(muted: {..._marks.value.muted}..remove(id)));
 
   /// Shown as unread again, until the chat is opened.
   Future<void> flag(String id) => _mark(_marks.value.copyWith(flagged: {..._marks.value.flagged, id}));
+
   /// Not shown as unread any more (opened).
-  Future<void> unflag(String id) => _marks.value.flagged.contains(id) ? _mark(_marks.value.copyWith(flagged: {..._marks.value.flagged}..remove(id))) : Future.value();
+  Future<void> unflag(String id) =>
+      _marks.value.flagged.contains(id) ? _mark(_marks.value.copyWith(flagged: {..._marks.value.flagged}..remove(id))) : Future.value();
 
   /// Off this user's inbox (nothing on the server), until its next message.
   Future<void> hide(String id) => _mark(_marks.value.copyWith(hidden: {..._marks.value.hidden, id}));
@@ -208,7 +194,6 @@ class Inbox {
   /// Nobody's any more: everything shown goes.
   void close() {
     _again?.cancel();
-    _peopleAgain?.cancel();
     for (final sub in _subs) {
       unawaited(sub.cancel());
     }
@@ -219,6 +204,5 @@ class Inbox {
     _chats.value = const [];
     _unread.value = 0;
     _marks.value = const InboxMarks();
-    _people.clear();
   }
 }

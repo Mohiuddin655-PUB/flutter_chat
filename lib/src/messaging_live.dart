@@ -44,13 +44,18 @@ mixin _MessagingLive {
     final mentioned = content is TextMessage && content.mentions.contains(s.uid);
     final row = _inbox.row(p.threadId);
     final blocked = row?.partner != null && (await _config.blocks.among(s.uid, [row!.partner!])).isNotEmpty;
-    final show = top?.id != p.threadId && message.from != s.uid && !message.content.silent && !blocked &&
-        !_inbox.marks.value.isMuted(p.threadId, DateTime.now()) && await _config.notifier.allows(message);
-    var person = _inbox.person(message.from);
-    // One shown says who it is as they are now; the inbox's stands when that can't be told.
+    final show =
+        top?.id != p.threadId &&
+        message.from != s.uid &&
+        !message.content.silent &&
+        !blocked &&
+        !_inbox.marks.value.isMuted(p.threadId, DateTime.now()) &&
+        await _config.notifier.allows(message);
+    ChatPerson? person;
+    // Asked only for one shown, at that moment: who it is as they are now; none when that can't be told.
     if (show && _config.people != null) {
       try {
-        person = (await _config.people!.people([message.from]).timeout(_config.limits.timeout))[message.from] ?? person;
+        person = await _config.people!.person(message.from).timeout(_config.limits.timeout);
       } on Object catch (error, stack) {
         tell(_config, error, stack, 'push people');
       }

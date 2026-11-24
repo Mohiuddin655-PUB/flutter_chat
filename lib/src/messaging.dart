@@ -13,6 +13,7 @@ import 'inbox.dart';
 import 'models/chat_event.dart';
 import 'models/chat_failure.dart';
 import 'models/chat_page.dart';
+import 'models/chat_person.dart';
 import 'models/chat_push.dart';
 import 'models/chat_report.dart';
 import 'models/chat_result.dart';
@@ -73,7 +74,10 @@ class Messaging with _MessagingLive, _MessagingPeople {
     _waiting.value = _outbox?.items.value ?? const [];
     _uploads.value = _outbox?.progress.value ?? const {};
     // The app's notice: the messages whose files are still going up.
-    final up = [for (final i in _waiting.value) if (i.waiting && i.up.length < i.message.content.files.length) i];
+    final up = [
+      for (final i in _waiting.value)
+        if (i.waiting && i.up.length < i.message.content.files.length) i,
+    ];
     unawaited(quietly(_config, 'uploading', () => _config.notifier.uploading(up, _uploads.value)));
   }
 
@@ -85,6 +89,7 @@ class Messaging with _MessagingLive, _MessagingPeople {
     void check() {
       if (empty() && !done.isCompleted) done.complete();
     }
+
     _waiting.addListener(check);
     await done.future.timeout(timeout, onTimeout: () {});
     _waiting.removeListener(check);
