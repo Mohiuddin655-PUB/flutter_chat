@@ -146,10 +146,10 @@ class Inbox {
     _unread.value = shown.where((r) => (r.unread > 0 || marks.flagged.contains(r.threadId)) && !marks.isMuted(r.threadId, now)).length;
   }
 
-  /// The next older rows; false when there are no more.
+  /// The next older rows; false when there are no more, or while the ones asked for last are on the way.
   Future<bool> more() async {
     final s = _s;
-    if (s == null || _full) return false;
+    if (s == null || _full || (_rows[s.config.remote]?.length ?? 0) < _window) return false;
     _window += s.config.limits.inbox;
     _listen();
     return true;

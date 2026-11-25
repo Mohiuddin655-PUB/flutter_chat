@@ -94,6 +94,8 @@ class Chat with _ChatMembers, _ChatActions {
     if (row != null) follow(row);
     final local = _s.config.local;
     _synced = await kept(_s.config, 'chat synced', () => local.synced(_s.uid, id), 0);
+    // Nothing kept (a new phone): only the newest page is caught up; older ones come with more().
+    if (_synced == 0 && _rowSeq > _s.config.limits.page) _synced = _rowSeq - _s.config.limits.page;
     _keep(await kept(_s.config, 'chat kept', () => local.messages(_s.uid, id, limit: _s.config.limits.page), const <Message>[]));
     _outbox.items.addListener(_show);
     _subs.add(_outbox.sent.listen((m) {

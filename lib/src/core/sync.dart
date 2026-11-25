@@ -10,6 +10,8 @@ import 'session.dart';
 Future<List<Message>> pull(ChatSession s, String threadId, {required int upTo}) async {
   final local = s.config.local, remote = s.config.remoteOf(threadId);
   var synced = await kept(s.config, 'push synced', () => local.synced(s.uid, threadId), 0);
+  // Nothing kept (a new phone): only the newest page; the chat reads older ones when scrolled to.
+  if (synced == 0 && upTo > s.config.limits.page) synced = upTo - s.config.limits.page;
   final fetched = <Message>[];
   while (synced < upTo) {
     final page = await guard<ChatPage<Message>>(s.config, 'push pull', () => remote.since(threadId, synced, limit: s.config.limits.page));
