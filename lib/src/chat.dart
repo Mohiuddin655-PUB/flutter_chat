@@ -104,7 +104,7 @@ class Chat with _ChatMembers, _ChatActions {
       unawaited(_heard([m]));
     }));
     _show();
-    _live.start();
+    if (_s.config.receipts) _live.start();
     unawaited(_catchUp().then((_) => _listen()));
   }
 
@@ -191,7 +191,7 @@ class Chat with _ChatMembers, _ChatActions {
     });
     _synced = last > _synced ? last : _synced;
     _show();
-    if (fresh.any((m) => m.from != _s.uid)) _live.delivered(_synced);
+    if (_s.config.receipts && fresh.any((m) => m.from != _s.uid)) _live.delivered(_synced);
     for (final m in fresh.where((m) => m.from != _s.uid && !m.content.silent)) {
       _s.emit(ChatEvent(ChatEventKind.received, threadId: id, messageId: m.id));
       if (!_top) unawaited(quietly(_s.config, 'chat notify', () => _s.config.notifier.received(m, null, muted: muted())));
@@ -219,7 +219,7 @@ class Chat with _ChatMembers, _ChatActions {
 
   Future<void> _markRead() async {
     final last = _synced;
-    if (last <= _readTo) return;
+    if (!_s.config.receipts || last <= _readTo) return;
     _readTo = last;
     final done = await guard<void>(_s.config, 'chat read', () => _remote.read(_s.uid, id, last, receipts: _s.receipts(id)));
     if (done.ok) _s.emit(ChatEvent(ChatEventKind.read, threadId: id));

@@ -31,6 +31,7 @@ class MessagingConfig {
     this.extensions = const [],
     this.limits = const ChatLimits(),
     this.runner = 'app',
+    this.receipts = true,
     this.cipher,
     this.user,
     this.people,
@@ -73,6 +74,10 @@ class MessagingConfig {
 
   /// Who people are, asked only for a push's sender; none: pushes carry no person.
   final ChatPeople? people;
+
+  /// A chat marks what the user read when it is on top, tells what came, and listens to its receipts; false: the app
+  /// does it itself (receipt_kit), and a chat does none of it.
+  final bool receipts;
 
   /// End-to-end encryption, when the app gives one.
   final ChatCipher? cipher;
