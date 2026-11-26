@@ -216,6 +216,16 @@ class Outbox {
       }
       return false;
     }
+    // Not allowed (an adult photo): gone from the outbox and the chat, with its files, never tried again; the app says
+    // why from the failed event.
+    if (failure == ChatFailure.inappropriate) {
+      await _change((kept) => [...kept.where((i) => i.id != item.id)]);
+      _progress(item.id, null);
+      await _drop(item);
+      _s.emit(ChatEvent(ChatEventKind.failed, threadId: item.message.threadId, messageId: item.id, failure: failure));
+      _finish(item.id, SendRefused(item.message.copyWith(status: MessageStatus.failed), failure));
+      return true;
+    }
     final failed = item.copyWith(failure: failure, message: item.message.copyWith(status: MessageStatus.failed));
     await _change((kept) => _with(kept, item.id, (_) => failed));
     _progress(item.id, null);

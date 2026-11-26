@@ -27,6 +27,9 @@ enum ChatFailure {
   /// The user stopped it.
   canceled,
 
+  /// The server refused what it holds as not allowed (an adult photo): it is taken away, never tried again.
+  inappropriate,
+
   /// Anything else; the middleware's onError was told.
   unknown,
 }
