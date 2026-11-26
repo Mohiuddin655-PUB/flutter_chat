@@ -16,6 +16,7 @@ import 'delegates/chat_remote.dart';
 import 'delegates/chat_reports.dart';
 import 'delegates/chat_user.dart';
 import 'limits.dart';
+import 'models/send_mode.dart';
 
 /// Everything the package works with, given once to [Messaging.init]; a delegate not given is the in-memory default.
 class MessagingConfig {
@@ -32,6 +33,8 @@ class MessagingConfig {
     this.limits = const ChatLimits(),
     this.runner = 'app',
     this.receipts = true,
+    this.sendMode = SendMode.app,
+    this.sendFallback = true,
     this.cipher,
     this.user,
     this.people,
@@ -84,6 +87,12 @@ class MessagingConfig {
 
   /// Who sends here ("app", or a background job's own name): only one runner sends an account's outbox at a time.
   final String runner;
+
+  /// How messages are sent, handed to [ChatRemote.send]; a remote may let its server's own switch win over it.
+  final SendMode sendMode;
+
+  /// A server send that can't reach the server tries an app send instead, where the remote can make one.
+  final bool sendFallback;
 
   /// The server for [threadId]: an extension that owns it, else [remote].
   ChatRemote remoteOf(String threadId) {

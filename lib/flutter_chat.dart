@@ -44,4 +44,5 @@ export 'src/models/inbox_marks.dart';
 export 'src/models/message.dart';
 export 'src/models/message_content.dart';
 export 'src/models/outbox_item.dart';
+export 'src/models/send_mode.dart';
 export 'src/models/send_result.dart';

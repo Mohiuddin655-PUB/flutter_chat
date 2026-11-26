@@ -1,3 +1,4 @@
+import '../models/send_mode.dart';
 import 'dart:async';
 
 import '../core/fold.dart';
@@ -203,7 +204,7 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
       _feeds.putIfAbsent(threadId, StreamController<Message>.broadcast).stream.where((m) => m.seq > after);
 
   @override
-  Future<ChatResult<Message>> send(Message message, List<String> members) async {
+  Future<ChatResult<Message>> send(Message message, List<String> members, {SendMode mode = SendMode.app, bool fallback = true}) async {
     if (_offline<Message>() case final failed?) return failed;
     final thread = _threads[message.threadId];
     if (thread == null) return const ChatFailed(ChatFailure.notFound);

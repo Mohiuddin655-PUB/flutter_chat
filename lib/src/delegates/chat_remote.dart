@@ -1,3 +1,4 @@
+import '../models/send_mode.dart';
 import '../models/chat_live.dart';
 import '../models/chat_member.dart';
 import '../models/chat_page.dart';
@@ -47,8 +48,9 @@ abstract interface class ChatRemote {
   /// [message] kept with the next seq, and every member's row told; the same id twice keeps it once (its first seq).
   /// A silent one (an edit, an unsend, a reaction: [MessageContent.silent]) moves only the rows' seq: their last
   /// line, time and unread stay; a disappearing one ([Message.expiresAt]) leaves the rows' preview empty. Gives the
-  /// message with its seq.
-  Future<ChatResult<Message>> send(Message message, List<String> members);
+  /// message with its seq. [mode] says who writes it (a remote with one way only ignores it); with [fallback], a
+  /// server send that can't reach the server is tried as an app send.
+  Future<ChatResult<Message>> send(Message message, List<String> members, {SendMode mode = SendMode.app, bool fallback = true});
 
   /// [uid] has read up to [seq]: their unread is 0, their receipt seen (and delivered) moves on; with [receipts], the
   /// others see it as seen.

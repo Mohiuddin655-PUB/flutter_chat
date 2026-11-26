@@ -189,7 +189,7 @@ class Outbox {
     try {
       // Sealed only for the server: the phone keeps it open.
       final sealed = await _s.seal(message, current.members);
-      result = await guard<Message>(_s.config, 'outbox send', () => _s.config.remoteOf(message.threadId).send(sealed, current.members));
+      result = await guard<Message>(_s.config, 'outbox send', () => _s.config.remoteOf(message.threadId).send(sealed, current.members, mode: _s.config.sendMode, fallback: _s.config.sendFallback));
     } on Object catch (error, stack) {
       tell(_s.config, error, stack, 'seal');
       return _failed(current, ChatFailure.unknown);
