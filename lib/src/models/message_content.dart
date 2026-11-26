@@ -130,8 +130,8 @@ final class ImageMessage extends MessageContent {
 
 /// A voice clip.
 final class AudioMessage extends MessageContent {
-  /// [clip], [secs] long.
-  const AudioMessage(this.clip, {required this.secs});
+  /// [clip], [secs] long, with its [wave].
+  const AudioMessage(this.clip, {required this.secs, this.wave = const []});
 
   /// Its kind in the JSON.
   static const name = 'audio';
@@ -139,21 +139,28 @@ final class AudioMessage extends MessageContent {
   final ChatFile clip;
   /// How long it is, in seconds.
   final int secs;
+  /// How loud it was, in even steps, each 0 to 100 (at most [maxWave]); empty when not kept (an older app's).
+  final List<int> wave;
+
+  /// The most steps a wave keeps.
+  static const maxWave = 100;
 
   @override
   String get kind => name;
   @override
   List<ChatFile> get files => [clip];
   @override
-  AudioMessage withFiles(List<ChatFile> files) => AudioMessage(files.first, secs: secs);
+  AudioMessage withFiles(List<ChatFile> files) => AudioMessage(files.first, secs: secs, wave: wave);
   @override
-  bool fits(ChatLimits limits) => secs >= 0;
+  bool fits(ChatLimits limits) => secs >= 0 && wave.length <= maxWave && wave.every((v) => v >= 0 && v <= 100);
   @override
-  Map<String, Object?> toJson({bool local = false}) => {'kind': name, 'clip': clip.toJson(local: local), 'secs': secs};
+  Map<String, Object?> toJson({bool local = false}) => {'kind': name, 'clip': clip.toJson(local: local), 'secs': secs, if (wave.isNotEmpty) 'wave': wave};
 
   static AudioMessage? _parse(Map<Object?, Object?> value, bool local) {
-    final clip = ChatFile.parse(value['clip'], local: local), secs = value['secs'];
-    return clip != null && _secs(secs) ? AudioMessage(clip, secs: secs as int) : null;
+    final clip = ChatFile.parse(value['clip'], local: local), secs = value['secs'], wave = value['wave'];
+    // A wave that isn't one is left out: the clip still plays.
+    final steps = wave is List && wave.every((v) => v is int) ? wave.cast<int>() : const <int>[];
+    return clip != null && _secs(secs) ? AudioMessage(clip, secs: secs as int, wave: steps) : null;
   }
 }
 
