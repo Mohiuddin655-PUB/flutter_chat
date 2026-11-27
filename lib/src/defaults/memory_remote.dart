@@ -180,7 +180,7 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
   }
 
   @override
-  Future<ChatResult<ChatPage<Message>>> since(String threadId, int seq, {required int limit}) async {
+  Future<ChatResult<ChatPage<Message>>> since(String threadId, int seq, {required int limit, int? last}) async {
     if (_offline<ChatPage<Message>>() case final failed?) return failed;
     final all = _messages[threadId];
     if (all == null) return const ChatFailed(ChatFailure.notFound);

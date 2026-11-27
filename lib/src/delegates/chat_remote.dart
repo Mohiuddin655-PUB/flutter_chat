@@ -36,8 +36,9 @@ abstract interface class ChatRemote {
   /// [id] taken out of a group by [by] (themselves, the owner or an admin), with their row.
   Future<ChatResult<void>> remove(String threadId, String by, String id);
 
-  /// The messages after [seq], oldest first, [limit] at most; [ChatPage.next] is set when more are left.
-  Future<ChatResult<ChatPage<Message>>> since(String threadId, int seq, {required int limit});
+  /// The messages after [seq], oldest first, [limit] at most; [ChatPage.next] is set when more are left. [last], when
+  /// known (the chat's row), is its newest seq, so the remote needn't look it up; a remote that finds it behind looks.
+  Future<ChatResult<ChatPage<Message>>> since(String threadId, int seq, {required int limit, int? last});
 
   /// The messages before [seq], oldest first, [limit] at most; [ChatPage.next] is set when older ones are left.
   Future<ChatResult<ChatPage<Message>>> before(String threadId, int seq, {required int limit});

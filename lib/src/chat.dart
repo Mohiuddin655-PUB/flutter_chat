@@ -147,8 +147,14 @@ class Chat with _ChatMembers, _ChatActions {
   Future<void>? _sync;
 
   Future<void> _fetch() async {
+    final limit = _s.config.limits.page;
+    // Far behind: the newest page first, so the bottom of the chat shows at once; what lies between comes after.
+    if (_synced > 0 && _rowSeq - _synced > limit) {
+      final tail = await guard<ChatPage<Message>>(_s.config, 'chat since', () => _remote.since(id, _rowSeq - limit, limit: limit, last: _rowSeq));
+      if (tail case ChatOk(:final value)) await _heard(value.items);
+    }
     while (_rowSeq == 0 || _rowSeq > _synced) {
-      final page = await guard<ChatPage<Message>>(_s.config, 'chat since', () => _remote.since(id, _synced, limit: _s.config.limits.page));
+      final page = await guard<ChatPage<Message>>(_s.config, 'chat since', () => _remote.since(id, _synced, limit: limit, last: _rowSeq > 0 ? _rowSeq : null));
       if (page case ChatOk(:final value)) {
         if (value.items.isEmpty) break;
         await _heard(value.items);
@@ -185,8 +191,15 @@ class Chat with _ChatMembers, _ChatActions {
 
   Future<void> _heard(List<Message> messages) async {
     final fresh = [for (final m in messages) ?await _s.receive(m)];
+    // Heard before (the newest page first, then what lay between): told only once.
+    final told = {for (final m in fresh) if (_kept.containsKey(m.id)) m.id};
     _keep(fresh);
-    final last = messages.fold(_synced, (seq, m) => m.seq == seq + 1 ? m.seq : seq);
+    var last = messages.fold(_synced, (seq, m) => m.seq == seq + 1 ? m.seq : seq);
+    // What it had already right after them (the newest page, fetched first) counts too, so it isn't fetched again.
+    final kept = {for (final m in _kept.values) m.seq};
+    while (kept.contains(last + 1)) {
+      last++;
+    }
     await quietly(_s.config, 'chat keep', () async {
       await _s.config.local.saveMessages(_s.uid, id, settled(fresh, _kept.values));
       if (last > _synced) await _s.config.local.saveSynced(_s.uid, id, last);
@@ -194,7 +207,7 @@ class Chat with _ChatMembers, _ChatActions {
     _synced = last > _synced ? last : _synced;
     _show();
     if (_s.config.receipts && fresh.any((m) => m.from != _s.uid)) _live.delivered(_synced);
-    for (final m in fresh.where((m) => m.from != _s.uid && !m.content.silent)) {
+    for (final m in fresh.where((m) => m.from != _s.uid && !m.content.silent && !told.contains(m.id))) {
       _s.emit(ChatEvent(ChatEventKind.received, threadId: id, messageId: m.id));
       if (!_top) unawaited(quietly(_s.config, 'chat notify', () => _s.config.notifier.received(m, null, muted: muted())));
     }
