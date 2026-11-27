@@ -189,7 +189,6 @@ class Outbox {
     try {
       // Sealed only for the server: the phone keeps it open.
       final sealed = await _s.seal(message, current.members);
-      unawaited(_prepareAfter(current.id));
       result = await guard<Message>(_s.config, 'outbox send', () => _s.config.remoteOf(message.threadId).send(sealed, current.members, mode: _s.config.sendMode, fallback: _s.config.sendFallback));
     } on Object catch (error, stack) {
       tell(_s.config, error, stack, 'seal');
@@ -206,16 +205,6 @@ class Outbox {
     _s.emit(ChatEvent(ChatEventKind.sent, threadId: kept.threadId, messageId: kept.id));
     _finish(current.id, SendDone(kept));
     return true;
-  }
-
-  /// The message waiting after [id], when its files are all up already, readied while [id] is sent.
-  Future<void> _prepareAfter(String id) async {
-    final next = items.value.where((i) => i.waiting && i.id != id).firstOrNull;
-    if (next == null || next.up.length < next.message.content.files.length) return;
-    await quietly(_s.config, 'outbox prepare', () async {
-      final message = next.message.copyWith(status: MessageStatus.sent);
-      _s.config.remoteOf(message.threadId).prepare(await _s.seal(message, next.members), next.members);
-    });
   }
 
   Future<bool> _failed(OutboxItem item, ChatFailure failure) async {
