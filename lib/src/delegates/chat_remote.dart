@@ -52,6 +52,10 @@ abstract interface class ChatRemote {
   /// server send that can't reach the server is tried as an app send.
   Future<ChatResult<Message>> send(Message message, List<String> members, {SendMode mode = SendMode.app, bool fallback = true});
 
+  /// [message] is next after the one being sent: what its [send] would ask first (a content check) may start now, so it
+  /// goes sooner. Writes nothing; a remote with nothing to ask first does nothing.
+  void prepare(Message message, List<String> members);
+
   /// [uid] has read up to [seq]: their unread is 0, their receipt seen (and delivered) moves on; with [receipts], the
   /// others see it as seen.
   Future<ChatResult<void>> read(String uid, String threadId, int seq, {required bool receipts});
