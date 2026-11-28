@@ -5,13 +5,12 @@ import 'package:flutter/foundation.dart';
 import 'core/guard.dart';
 import 'core/session.dart';
 import 'delegates/chat_remote.dart';
-import 'models/chat_thread.dart';
 import 'models/inbox_entry.dart';
 import 'models/inbox_marks.dart';
 
 /// The signed-in user's chats, made by [Messaging]: what this phone kept at once, then the server's newest rows as
-/// they change (more as the list scrolls), with the extensions' rows merged in; pinned first, then the newest; rows
-/// with someone blocked, and hidden ones, left out (a hidden one comes back with its next message).
+/// they change (more as the list scrolls), with the extensions' rows merged in; pinned first, then the newest; hidden
+/// ones left out (a hidden one comes back with its next message). A chat with someone blocked stays.
 class Inbox {
   /// An empty inbox; [Messaging] starts it for whoever signs in.
   Inbox();
@@ -36,7 +35,6 @@ class Inbox {
   /// Rows by thread, as the servers last gave them (the app's server, then each extension).
   final _rows = <ChatRemote, Map<String, InboxEntry>>{};
   final _subs = <StreamSubscription<List<InboxEntry>>>[];
-  Set<String> _blocked = const {};
   int _window = 0;
   bool _full = false;
   Timer? _again;
@@ -127,17 +125,12 @@ class Inbox {
     final s = _s;
     if (s == null) return;
     final all = [for (final rows in _rows.values) ...rows.values];
-    final partners = {for (final r in all) ?r.partner};
-    try {
-      _blocked = await s.config.blocks.among(s.uid, partners);
-    } on Object catch (error, stack) {
-      tell(s.config, error, stack, 'inbox blocks');
-    }
+    // A chat with someone blocked stays, as messengers keep it (the app says so on its row); hidden ones go.
     final marks = _marks.value, now = DateTime.now();
     final shown =
         [
           for (final r in all)
-            if (!marks.hidden.contains(r.threadId) && !(r.kind == ChatKind.thread && _blocked.contains(r.partner))) r,
+            if (!marks.hidden.contains(r.threadId)) r,
         ]..sort((a, b) {
           final pinned = (marks.pinned.contains(b.threadId) ? 1 : 0) - (marks.pinned.contains(a.threadId) ? 1 : 0);
           return pinned != 0 ? pinned : b.at.compareTo(a.at);
