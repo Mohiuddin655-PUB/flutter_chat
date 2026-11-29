@@ -6,9 +6,9 @@ import '../models/chat_result.dart';
 
 /// [call] to a delegate within the config's timeout; a timeout is [ChatFailure.unreachable], anything thrown is told
 /// to the middleware ([where]) and is [ChatFailure.unknown]. Nothing throws past here.
-Future<ChatResult<T>> guard<T>(MessagingConfig config, String where, Future<ChatResult<T>> Function() call) async {
+Future<ChatResult<T>> guard<T>(MessagingConfig config, String where, Future<ChatResult<T>> Function() call, {Duration? timeout}) async {
   try {
-    return await call().timeout(config.limits.timeout);
+    return await call().timeout(timeout ?? config.limits.timeout);
   } on TimeoutException {
     return const ChatFailed(ChatFailure.unreachable);
   } on Object catch (error, stack) {

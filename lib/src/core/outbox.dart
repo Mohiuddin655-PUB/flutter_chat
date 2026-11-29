@@ -172,7 +172,7 @@ class Outbox {
               return _s.config.files.copy(file, threadId: threadId, messageId: current.id, n: n, sender: _s.uid, members: current.members);
             }
             return _s.config.files.put(file, threadId: threadId, messageId: current.id, n: n, sender: _s.uid, members: current.members, progress: (part) => moved(n, part));
-          }),
+          }, timeout: _s.config.limits.uploadTimeout),
       ]);
       for (final (i, put) in puts.indexed) {
         if (put case ChatFailed(:final failure)) return _failed(current, failure);

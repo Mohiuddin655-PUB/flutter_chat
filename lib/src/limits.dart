@@ -18,6 +18,7 @@ class ChatLimits {
     this.reasons = 10,
     this.note = 1000,
     this.timeout = const Duration(seconds: 10),
+    this.uploadTimeout = const Duration(minutes: 3),
   });
 
   /// Characters in a message's text.
@@ -63,4 +64,7 @@ class ChatLimits {
 
   /// How long one call to a delegate may take.
   final Duration timeout;
+
+  /// How long one file's upload may take (a video is made light first, then goes up): longer than [timeout].
+  final Duration uploadTimeout;
 }
