@@ -122,13 +122,14 @@ void main() {
     expect((await remote.since(chat.id, 0, limit: 100)).value!.items, hasLength(1));
   });
 
-  test('a block ends the thread, hides it, and blocks come a page at a time', () async {
+  test('a block ends the thread, which stays in the inbox, and blocks come a page at a time', () async {
     final chat = await thread();
     await settle();
     expect(Messaging.i.inbox.chats.value, hasLength(1));
     expect((await Messaging.i.block(you)).ok, isTrue);
     await settle();
-    expect(Messaging.i.inbox.chats.value, isEmpty);
+    // Kept, as messengers keep it (the app says "You blocked them" on its row); nothing more can be sent in it.
+    expect(Messaging.i.inbox.chats.value, hasLength(1));
     expect(await chat.send(const TextMessage('no')), isA<SendInvalid>());
     for (var n = 0; n < 35; n++) {
       await blocks.block(me, '${2000 + n}');
