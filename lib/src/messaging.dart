@@ -150,9 +150,16 @@ class Messaging with _MessagingLive, _MessagingPeople {
     final s = _session = ChatSession(userId, _config, _events);
     final outbox = _outbox = Outbox(s);
     _follow(outbox);
-    _inbox.onRow = (row) => _chatOf(row.threadId)?.follow(row);
+    _inbox.onRow = (row) {
+      _chatOf(row.threadId)?.follow(row);
+      unawaited(outbox.check(row));
+    };
     await _inbox.start(s);
     await outbox.start();
+    // Rows heard before the outbox had loaded: their failed messages checked too.
+    for (final row in _inbox.chats.value) {
+      unawaited(outbox.check(row));
+    }
     return const ChatOk(null);
   }
 

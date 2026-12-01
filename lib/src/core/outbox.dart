@@ -6,7 +6,9 @@ import 'package:flutter/foundation.dart';
 import '../models/chat_event.dart';
 import '../models/chat_failure.dart';
 import '../models/chat_file.dart';
+import '../models/chat_page.dart';
 import '../models/chat_result.dart';
+import '../models/inbox_entry.dart';
 import '../models/message.dart';
 import '../models/outbox_item.dart';
 import '../models/send_result.dart';
@@ -83,6 +85,27 @@ class Outbox {
       await _drop(item);
     }
   }
+
+  /// Each chat's row seq last checked for its failed messages ([check]), so a row is read for them once.
+  final _checked = <String, int>{};
+
+  /// Chat [row]'s failed messages, when its newest message is the user's and newer than when it was last checked: its
+  /// newest messages read once, and the failed ones found there cleared ([landed]), so its row stops saying "not sent"
+  /// though the chat is never opened. Nothing is read while none of its messages failed.
+  Future<void> check(InboxEntry row) async {
+    final failed = items.value.where((i) => !i.waiting && i.message.threadId == row.threadId).length;
+    if (failed == 0 || row.from != _s.uid || row.seq <= (_checked[row.threadId] ?? 0)) return;
+    _checked[row.threadId] = row.seq;
+    final page = await guard<ChatPage<Message>>(
+      _s.config,
+      'outbox check',
+      () => _s.config.remoteOf(row.threadId).before(row.threadId, row.seq + 1, limit: failed + _checkMargin),
+    );
+    if (page case ChatOk(:final value)) await landed([for (final m in value.items) m.id]);
+  }
+
+  /// How many more of a chat's newest messages [check] reads than it has failed: others may have come after them.
+  static const _checkMargin = 10;
 
   /// A message dropped before it went: its uploads stopped and deleted.
   Future<void> cancel(String id) async {
