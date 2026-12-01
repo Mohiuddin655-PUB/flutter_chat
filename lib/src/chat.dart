@@ -85,6 +85,9 @@ class Chat with _ChatMembers, _ChatActions {
   int _rowSeq = 0;
   bool _older = true;
   bool _top = false;
+
+  /// What the last [_show] was made from and gave: the same again folds and shows nothing new.
+  List<Message> _mine = const [], _raw = const [], _folded = const [];
   StreamSubscription<Message>? _watch;
   final _subs = <StreamSubscription<Object?>>[];
   Timer? _again;
@@ -97,7 +100,7 @@ class Chat with _ChatMembers, _ChatActions {
     // Nothing kept (a new phone): only the newest page is caught up; older ones come with more().
     if (_synced == 0 && _rowSeq > _s.config.limits.page) _synced = _rowSeq - _s.config.limits.page;
     _keep(await kept(_s.config, 'chat kept', () => local.messages(_s.uid, id, limit: _s.config.limits.page), const <Message>[]));
-    _outbox.items.addListener(_show);
+    _outbox.items.addListener(_outboxChanged);
     _subs.add(_outbox.sent.listen((m) {
       if (m.threadId != id) return;
       // The user's own, open already: shown at once (never missing between the outbox and the chat), kept after.
@@ -122,7 +125,7 @@ class Chat with _ChatMembers, _ChatActions {
       unawaited(sub.cancel());
     }
     _subs.clear();
-    _outbox.items.removeListener(_show);
+    _outbox.items.removeListener(_outboxChanged);
   }
 
   /// Whether the user sees this chat now: only then it marks what they read.
@@ -220,16 +223,36 @@ class Chat with _ChatMembers, _ChatActions {
     }
   }
 
+  /// This chat's messages in the outbox, as it holds them now.
+  List<Message> _ownOutbox() => [for (final item in _outbox.items.value) if (item.message.threadId == id) item.message];
+
+  /// The outbox changed: shown again only when this chat's part of it did (another chat's send changes nothing here).
+  void _outboxChanged() {
+    if (!_same(_ownOutbox(), _mine)) _show();
+  }
+
   @override
   void _show() {
     final now = DateTime.now();
-    final all = fold([
-      ..._kept.values,
-      for (final item in _outbox.items.value)
-        if (item.message.threadId == id && !_kept.containsKey(item.id)) item.message,
-    ]);
-    _messages.value = [for (final m in all) if (!m.expired(now)) m];
+    final mine = _mine = _ownOutbox();
+    final raw = [..._kept.values, for (final m in mine) if (!_kept.containsKey(m.id)) m];
+    // Made from the very same messages: the same fold.
+    final all = _same(raw, _raw) ? _folded : fold(raw);
+    _raw = raw;
+    _folded = all;
+    final shown = [for (final m in all) if (!m.expired(now)) m];
+    // The very same messages: listeners would only redraw what they show already.
+    if (!_same(shown, _messages.value)) _messages.value = shown;
     _expire(all, now);
+  }
+
+  /// The same messages (the same objects), in the same order.
+  static bool _same(List<Message> a, List<Message> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!identical(a[i], b[i])) return false;
+    }
+    return true;
   }
 
   Future<void> _markRead() async {

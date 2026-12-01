@@ -197,11 +197,12 @@ class Outbox {
     if (result case ChatFailed(:final failure)) return _failed(current, failure);
     final kept = (result as ChatOk<Message>).value.copyWith(content: message.content);
     final sentId = current.id;
+    // Told first, so its chat holds it as sent before it leaves the outbox and it never drops out between the two.
+    if (!_sent.isClosed) _sent.add(kept);
     await _change((list) => [...list.where((i) => i.id != sentId)]);
     _progress(sentId, null);
     await _drop(item);
     _misses = 0;
-    if (!_sent.isClosed) _sent.add(kept);
     _s.emit(ChatEvent(ChatEventKind.sent, threadId: kept.threadId, messageId: kept.id));
     _finish(current.id, SendDone(kept));
     return true;

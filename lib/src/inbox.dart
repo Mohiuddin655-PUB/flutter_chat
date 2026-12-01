@@ -102,10 +102,11 @@ class Inbox {
     // that range and not heard any more was taken away (the user left, was taken out, or the chat was wiped).
     final complete = rows.length < _window;
     final oldest = rows.isEmpty ? null : rows.map((r) => r.at).reduce((a, b) => a.isBefore(b) ? a : b);
-    final gone = [
+    final heard = {for (final r in rows) r.threadId};
+    final gone = {
       for (final r in before.values)
-        if (!rows.any((x) => x.threadId == r.threadId) && (complete || (oldest != null && !r.at.isBefore(oldest)))) r.threadId,
-    ];
+        if (!heard.contains(r.threadId) && (complete || (oldest != null && !r.at.isBefore(oldest)))) r.threadId,
+    };
     _rows[remote] = {
       for (final r in before.values)
         if (!gone.contains(r.threadId)) r.threadId: r,
@@ -115,7 +116,8 @@ class Inbox {
       await quietly(s.config, 'inbox forget', () => s.config.local.forget(s.uid, id));
     }
     for (final r in rows) {
-      if (before[r.threadId] != r) onRow?.call(r);
+      // Each row heard is passed on as before, even one equal to the last (an open chat may catch up on it).
+      if (!identical(before[r.threadId], r)) onRow?.call(r);
     }
     if (remote == s.config.remote) await quietly(s.config, 'inbox save', () => s.config.local.saveInbox(s.uid, [..._rows[remote]!.values]));
     await _show();

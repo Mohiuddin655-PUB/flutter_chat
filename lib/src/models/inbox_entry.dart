@@ -86,6 +86,28 @@ class InboxEntry {
     closed: closed ?? this.closed,
   );
 
+  /// The same row: every field alike (a snapshot that didn't change it).
+  @override
+  bool operator ==(Object other) =>
+      other is InboxEntry &&
+      other.threadId == threadId &&
+      other.kind == kind &&
+      other.at == at &&
+      other.partner == partner &&
+      other.title == title &&
+      other.seq == seq &&
+      other.readSeq == readSeq &&
+      other.seenSeq == seenSeq &&
+      other.from == from &&
+      other.preview == preview &&
+      other.lastKind == lastKind &&
+      other.lastFiles == lastFiles &&
+      other.unread == unread &&
+      other.closed == closed;
+
+  @override
+  int get hashCode => Object.hash(threadId, kind, at, partner, title, seq, readSeq, seenSeq, from, preview, lastKind, lastFiles, unread, closed);
+
   /// As the server keeps it (its thread is the key).
   Map<String, Object?> toJson() => {
     'kind': kind.name,
