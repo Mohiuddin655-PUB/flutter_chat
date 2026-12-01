@@ -153,7 +153,7 @@ void main() {
   test('a member who isn\'t its owner leaves a group, which goes on', () async {
     final made = (await remote.group(you, [me, them])).value!;
     await settle();
-    final chat = (await Messaging.i.open(made.id)).value!;
+    final chat = (await Messaging.i.activate(made.id)).value!;
     expect((await chat.leave()).ok, isTrue);
     final after = (await remote.thread(made.id)).value!;
     expect(after.closed, isFalse);
@@ -214,17 +214,17 @@ void main() {
     final b = (await Messaging.i.start(const Thread(them))).value!;
     expect(Messaging.i.top, b);
     expect(Messaging.i.stack.value, [a, b]);
-    await Messaging.i.open(a.id);
+    await Messaging.i.activate(a.id);
     expect(Messaging.i.top, a);
-    Messaging.i.close(a);
+    Messaging.i.deactivate(a);
     expect(Messaging.i.top, b);
   });
 
   test('the inbox: pinned first, muted not counted, a hidden row back with its next message', () async {
     final a = await thread();
     final b = (await Messaging.i.start(const Thread(them))).value!;
-    Messaging.i.close(a);
-    Messaging.i.close(b);
+    Messaging.i.deactivate(a);
+    Messaging.i.deactivate(b);
     final inbox = Messaging.i.inbox;
     await inbox.pin(a.id);
     await settle();
@@ -243,7 +243,7 @@ void main() {
 
   test('signed out, every call says so', () async {
     await Messaging.i.logout();
-    expect((await Messaging.i.open(ChatIds.next())).failure, ChatFailure.signedOut);
+    expect((await Messaging.i.activate(ChatIds.next())).failure, ChatFailure.signedOut);
     expect((await Messaging.i.start(const Thread(you))).failure, ChatFailure.signedOut);
     expect((await Messaging.i.block(you)).failure, ChatFailure.signedOut);
   });

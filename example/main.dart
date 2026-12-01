@@ -34,7 +34,7 @@ class InboxPage extends StatelessWidget {
               subtitle: Text(row.preview),
               trailing: row.unread > 0 ? Badge(label: Text('${row.unread}')) : null,
               onTap: () async {
-                final chat = (await Messaging.i.open(row.threadId)).value;
+                final chat = (await Messaging.i.activate(row.threadId)).value;
                 if (chat != null && context.mounted) await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatPage(chat)));
               },
             ),
@@ -69,7 +69,7 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void dispose() {
     _field.dispose();
-    Messaging.i.close(chat);
+    Messaging.i.deactivate(chat);
     super.dispose();
   }
 

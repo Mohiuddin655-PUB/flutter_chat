@@ -14,6 +14,7 @@ import 'delegates/chat_notifier.dart';
 import 'delegates/chat_people.dart';
 import 'delegates/chat_remote.dart';
 import 'delegates/chat_reports.dart';
+import 'delegates/chat_screens.dart';
 import 'delegates/chat_user.dart';
 import 'limits.dart';
 import 'models/send_mode.dart';
@@ -38,6 +39,7 @@ class MessagingConfig {
     this.cipher,
     this.user,
     this.people,
+    this.screens,
   }) : remote = remote ?? MemoryRemote(),
        files = files ?? MemoryFiles(),
        local = local ?? MemoryLocal(),
@@ -77,6 +79,9 @@ class MessagingConfig {
 
   /// Who people are, asked only for a push's sender; none: pushes carry no person.
   final ChatPeople? people;
+
+  /// How the app shows and hides a chat's page, for [Messaging.open] and [Messaging.close]; none: they do nothing.
+  final ChatScreens? screens;
 
   /// A chat marks what the user read when it is on top, tells what came, and listens to its receipts; false: the app
   /// does it itself (receipt_kit), and a chat does none of it.

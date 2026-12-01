@@ -40,7 +40,7 @@ void main() {
     cipher = ToyCipher({thread.id});
     await Messaging.init(MessagingConfig(remote: remote, cipher: cipher));
     await Messaging.i.login(me);
-    chat = (await Messaging.i.open(thread.id)).value!;
+    chat = (await Messaging.i.activate(thread.id)).value!;
   });
 
   Future<void> theySendSealed(MessageContent content) async => remote.send(

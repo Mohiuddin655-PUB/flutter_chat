@@ -30,7 +30,7 @@ part 'chat_members.dart';
 /// One chat, made by [Messaging]'s open or start: its messages (what this phone kept at once, then only what it
 /// hasn't got, by seq, then each new one alone), sending, its members, and leaving or ending it.
 class Chat with _ChatMembers, _ChatActions {
-  /// Made by [Messaging] only: the app opens chats with [Messaging.open] or [Messaging.start].
+  /// Made by [Messaging] only: the app makes chats active with [Messaging.activate] or [Messaging.start].
   Chat(this._s, this._outbox, ChatThread thread, {required this.onReport, required this.onFind}) : _info = ValueNotifier(thread) {
     _live = ChatLive(_s, thread.id, () => _remote);
   }

@@ -44,10 +44,10 @@ void main() {
   });
 
   test('nothing to show for the chat the user looks at, a muted one, or an event', () async {
-    final open = (await Messaging.i.open(thread.id)).value!;
+    final open = (await Messaging.i.activate(thread.id)).value!;
     final first = await theySend(const TextMessage('seen here'));
     expect((await Messaging.i.push(pushOf(first))).value!.show, isFalse);
-    Messaging.i.close(open);
+    Messaging.i.deactivate(open);
     await Messaging.i.inbox.mute(thread.id);
     final second = await theySend(const TextMessage('muted'));
     expect((await Messaging.i.push(pushOf(second))).value!.show, isFalse);

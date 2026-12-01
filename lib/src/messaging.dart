@@ -198,7 +198,7 @@ class Messaging with _MessagingLive, _MessagingPeople {
     if (s == null) return const ChatFailed(ChatFailure.signedOut);
     final made = await create(start);
     if (made case ChatFailed(:final failure)) return ChatFailed(failure);
-    return _open(s, (made as ChatOk<ChatThread>).value);
+    return _activate(s, (made as ChatOk<ChatThread>).value);
   }
 
   /// A [Thread] or [Group] found or made, without opening it (a match made in the background).
@@ -229,16 +229,18 @@ class Messaging with _MessagingLive, _MessagingPeople {
     return done;
   }
 
-  /// The chat [id] opened and put on top of the stack (already open: moved to the top).
-  Future<ChatResult<Chat>> open(String id) async {
+  /// The chat [id] made active, for a page that shows it (or work done in it with none): its messages heard live, put on
+  /// top of the stack (already active: moved to the top) and marked read. [deactivate] undoes it. It shows nothing; to
+  /// show a chat's page, [open].
+  Future<ChatResult<Chat>> activate(String id) async {
     final s = _session;
     if (s == null) return const ChatFailed(ChatFailure.signedOut);
     if (!ChatIds.valid(id)) return const ChatFailed(ChatFailure.invalid);
     final known = _chatOf(id);
-    if (known != null) return _open(s, known.info.value);
+    if (known != null) return _activate(s, known.info.value);
     final found = await _thread(s, id);
     if (found case ChatFailed(:final failure)) return ChatFailed(failure);
-    return _open(s, (found as ChatOk<ChatThread>).value);
+    return _activate(s, (found as ChatOk<ChatThread>).value);
   }
 
   /// The chat [id], from its inbox row when it is a thread (nothing read), else from the server.
@@ -275,7 +277,7 @@ class Messaging with _MessagingLive, _MessagingPeople {
     }
   }
 
-  Future<ChatResult<Chat>> _open(ChatSession s, ChatThread thread) async {
+  Future<ChatResult<Chat>> _activate(ChatSession s, ChatThread thread) async {
     final onStack = _stack.value.where((c) => c.id == thread.id).firstOrNull;
     final chat = onStack ?? _kept.remove(thread.id) ?? Chat(s, _outbox!, thread, onReport: report, onFind: _find);
     chat.muted = () => _inbox.marks.value.isMuted(chat.id, DateTime.now());
@@ -289,8 +291,9 @@ class Messaging with _MessagingLive, _MessagingPeople {
     return ChatOk(chat);
   }
 
-  /// [chat] taken off the stack (only on this phone); the one under it is seen again.
-  void close(Chat chat) {
+  /// [chat] taken off the stack (only on this phone), no longer heard live, and kept for its next [activate]; the one under
+  /// it is seen again.
+  void deactivate(Chat chat) {
     if (!_stack.value.contains(chat)) return;
     chat.pause();
     _stack.value = [..._stack.value.where((c) => c != chat)];
@@ -298,4 +301,15 @@ class Messaging with _MessagingLive, _MessagingPeople {
     top?.top = true;
     _session?.emit(ChatEvent(ChatEventKind.closed, threadId: chat.id));
   }
+
+  /// Chat [id]'s page shown over whatever shows, by the app's [ChatScreens] (from anywhere: a list, a match, a
+  /// notification); already shown, it comes to the front instead of a second one. Completes once the page has gone.
+  /// Without [MessagingConfig.screens] it shows nothing.
+  Future<void> open(String id) async {
+    if (_session == null || !ChatIds.valid(id)) return;
+    await _config.screens?.show(id);
+  }
+
+  /// Chat [id]'s page gone, back to the page under it; nothing when it isn't shown.
+  void close(String id) => _config.screens?.hide(id);
 }

@@ -1,7 +1,7 @@
 /// Chat logic for any app and any server, behind [Messaging.i]: the inbox, chats, sending with an outbox, members,
 /// blocks and reports. No screens: each app draws its own. Every server, phone and app service is a delegate
 /// ([ChatRemote], [ChatFiles], [ChatLocal], [ChatNotifier], [ChatBlocks], [ChatReports], [ChatMiddleware],
-/// [ChatExtension]), with an in-memory default for each.
+/// [ChatExtension]), with an in-memory default for each; [ChatScreens] lets [Messaging.open] show the app's own chat page.
 library;
 
 export 'src/chat.dart';
@@ -22,6 +22,7 @@ export 'src/delegates/chat_notifier.dart';
 export 'src/delegates/chat_people.dart';
 export 'src/delegates/chat_remote.dart';
 export 'src/delegates/chat_reports.dart';
+export 'src/delegates/chat_screens.dart';
 export 'src/delegates/chat_user.dart';
 export 'src/ids.dart';
 export 'src/inbox.dart';

@@ -21,7 +21,11 @@ final inbox = Messaging.i.inbox;           // inbox.chats, inbox.unread, more(),
 final chat = (await Messaging.i.start(const Thread('otherUserId'))).value!;   // or Group([...], title: '…')
 final sent = await chat.send(const TextMessage('Hi'));                        // SendDone, SendQueued, SendRefused, SendInvalid
 chat.messages.addListener(() => draw(chat.messages.value));
-Messaging.i.close(chat);                   // off the stack; the one under it is on top again
+Messaging.i.deactivate(chat);              // off the stack; the one under it is on top again
+
+// The app's own chat page, from anywhere (a list, a match, a notification), once MessagingConfig(screens: …) is given:
+await Messaging.i.open(chat.id);           // shown over whatever shows; already shown, brought to the front
+Messaging.i.close(chat.id);                // gone, back to the page under it
 
 await Messaging.i.block(userId);           // blocks(), unblock()
 await Messaging.i.report([ChatReport(threadId: chat.id, reasons: ['spam'])]);
