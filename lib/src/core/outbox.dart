@@ -71,6 +71,19 @@ class Outbox {
     return done.future;
   }
 
+  /// Messages the server holds (heard back in their chat): a failed copy of one left here went after all (its answer was
+  /// lost on the way), so it is done, not failed, and says "not sent" nowhere.
+  Future<void> landed(Iterable<String> ids) async {
+    final held = ids.toSet();
+    final done = [for (final i in items.value) if (!i.waiting && held.contains(i.id)) i];
+    if (done.isEmpty) return;
+    final gone = {for (final i in done) i.id};
+    await _change((kept) => [...kept.where((i) => !gone.contains(i.id))]);
+    for (final item in done) {
+      await _drop(item);
+    }
+  }
+
   /// A message dropped before it went: its uploads stopped and deleted.
   Future<void> cancel(String id) async {
     final item = items.value.where((i) => i.id == id).firstOrNull;

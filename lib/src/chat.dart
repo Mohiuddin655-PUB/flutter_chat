@@ -221,6 +221,8 @@ class Chat with _ChatMembers, _ChatActions {
     for (final m in messages) {
       _kept[m.id] = m;
     }
+    // The server's own (with a seq): a failed copy of one still in the outbox went after all.
+    unawaited(_outbox.landed([for (final m in messages) if (m.seq > 0) m.id]));
   }
 
   /// This chat's messages in the outbox, as it holds them now.
