@@ -91,6 +91,13 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
   }
 
   @override
+  Future<ChatResult<void>> inboxForgetRemoved(String uid, {required DateTime before}) async {
+    if (_offline<void>() case final failed?) return failed;
+    _removed[uid]?.removeWhere((_, at) => at.isBefore(before));
+    return const ChatOk(null);
+  }
+
+  @override
   Stream<List<InboxEntry>> watchInbox(String uid, {required int limit}) {
     final changes = _inboxes.putIfAbsent(uid, StreamController<void>.broadcast).stream;
     StreamSubscription<void>? sub;

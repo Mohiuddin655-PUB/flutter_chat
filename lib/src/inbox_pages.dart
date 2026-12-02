@@ -27,6 +27,9 @@ mixin _InboxPages {
   static const _fullEvery = Duration(days: 1);
   static const _fullKey = '~inbox';
 
+  /// How long a removed-chat mark is kept: far longer than [_fullEvery], so a phone that syncs only changes still sees it.
+  static const _removedKept = Duration(days: 30);
+
   /// The app server's rows kept on this phone.
   Map<String, InboxEntry> _kept(ChatSession s) => _rows.putIfAbsent(s.config.remote, () => {});
 
@@ -42,7 +45,11 @@ mixin _InboxPages {
     if (newest == null || DateTime.now().millisecondsSinceEpoch - full > _fullEvery.inMilliseconds) {
       _loading = true;
       try {
-        if (await _readAll(s)) await quietly(s.config, 'inbox full', () => s.config.local.saveSynced(s.uid, _fullKey, DateTime.now().millisecondsSinceEpoch));
+        if (await _readAll(s)) {
+          await quietly(s.config, 'inbox full', () => s.config.local.saveSynced(s.uid, _fullKey, DateTime.now().millisecondsSinceEpoch));
+          // Marks a phone no longer needs: it has just read every row.
+          await guard<void>(s.config, 'inbox forget removed', () => s.config.remote.inboxForgetRemoved(s.uid, before: DateTime.now().subtract(_removedKept)));
+        }
       } finally {
         _loading = false;
       }

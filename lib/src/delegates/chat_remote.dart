@@ -24,6 +24,10 @@ abstract interface class ChatRemote {
   /// at most, read once: a phone keeping the whole inbox drops them.
   Future<ChatResult<List<String>>> inboxRemoved(String uid, {required DateTime since, required int limit});
 
+  /// [uid]'s removed-chat marks older than [before] taken away: every phone has dropped those chats by then (a phone
+  /// away longer reads every row again).
+  Future<ChatResult<void>> inboxForgetRemoved(String uid, {required DateTime before});
+
   /// [uid]'s newest [limit] rows, each time one of them changes (all of them each time).
   Stream<List<InboxEntry>> watchInbox(String uid, {required int limit});
 
