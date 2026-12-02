@@ -312,6 +312,19 @@ class Messaging with _MessagingLive, _MessagingPeople {
     _session?.emit(ChatEvent(ChatEventKind.closed, threadId: chat.id));
   }
 
+  /// The inbox's chats' missing messages kept on this phone, [limit] chats at most, the newest first, one after another
+  /// and none open now: so search finds words in chats never opened here. Nothing is shown, told or marked read, and a
+  /// chat with nothing new reads nothing.
+  Future<void> prefetch({int limit = 30}) async {
+    final s = _session;
+    if (s == null) return;
+    for (final row in _inbox.chats.value.take(limit)) {
+      if (_session != s) return;
+      if (_stack.value.any((c) => c.id == row.threadId)) continue;
+      if (await _find(row.threadId) case ChatOk(:final value)) await value.prefetch(row);
+    }
+  }
+
   /// Chat [id]'s page shown over whatever shows, by the app's [ChatScreens] (from anywhere: a list, a match, a
   /// notification); already shown, it comes to the front instead of a second one. Completes once the page has gone.
   /// Without [MessagingConfig.screens] it shows nothing.

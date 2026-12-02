@@ -113,6 +113,24 @@ class Chat with _ChatMembers, _ChatActions {
     unawaited(_catchUp().then((_) => _listen()));
   }
 
+  /// What is missing kept on this phone with nothing shown, told or marked read, so search finds it: the newest page
+  /// when nothing is kept, else what came after it; not listened to after. Nothing is read when nothing is new.
+  Future<void> prefetch(InboxEntry row) async {
+    follow(row);
+    _synced = await kept(_s.config, 'chat synced', () => _s.config.local.synced(_s.uid, id), 0);
+    if (_synced == 0 && _rowSeq > _s.config.limits.page) _synced = _rowSeq - _s.config.limits.page;
+    if (_rowSeq <= _synced) return;
+    _quiet = true;
+    try {
+      await _catchUp();
+    } finally {
+      _quiet = false;
+    }
+  }
+
+  /// Fetching for [prefetch]: what comes in is kept, not told (no notification, no received event).
+  bool _quiet = false;
+
   /// Off the stack: stops listening; what it holds stays for the next open.
   void pause() {
     _top = false;
@@ -210,7 +228,7 @@ class Chat with _ChatMembers, _ChatActions {
     _synced = last > _synced ? last : _synced;
     _show();
     if (_s.config.receipts && fresh.any((m) => m.from != _s.uid)) _live.delivered(_synced);
-    for (final m in fresh.where((m) => m.from != _s.uid && !m.content.silent && !told.contains(m.id))) {
+    for (final m in fresh.where((m) => !_quiet && m.from != _s.uid && !m.content.silent && !told.contains(m.id))) {
       _s.emit(ChatEvent(ChatEventKind.received, threadId: id, messageId: m.id));
       if (!_top) unawaited(quietly(_s.config, 'chat notify', () => _s.config.notifier.received(m, null, muted: muted())));
     }
