@@ -158,7 +158,8 @@ class InboxEntry {
       preview: preview,
       lastKind: lastKind,
       lastFiles: lastFiles,
-      unread: unread,
+      // Read up to the last message (the user replied, or read it): nothing is unread, whatever an older write left.
+      unread: readSeq >= seq ? 0 : unread,
       closed: closed,
       updated: updated is int ? DateTime.fromMillisecondsSinceEpoch(updated) : null,
     );
