@@ -54,13 +54,11 @@ class Inbox with _InboxMarking, _InboxPages {
   Set<String> _live = const {};
 
   /// Older pages ([more]): where the next starts (the server's own cursor; null before the first), whether all are
-  /// read, how many were (read again on [refresh]), and whether one is on the way (another [more] then does nothing).
+  /// read, and whether one is on the way (another [more] then does nothing).
   @override
   String? _next;
   @override
   bool _olderDone = false;
-  @override
-  int _pages = 0;
   @override
   bool _loading = false;
   Timer? _again;
@@ -185,7 +183,6 @@ class Inbox with _InboxMarking, _InboxPages {
     _full = false;
     _next = null;
     _olderDone = false;
-    _pages = 0;
     _live = const {};
     _loading = false;
     _chats.value = const [];

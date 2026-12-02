@@ -156,6 +156,8 @@ class Messaging with _MessagingLive, _MessagingPeople {
     };
     await _inbox.start(s);
     await outbox.start();
+    // The rest of the inbox in step: all of it the first time, only what changed since after that.
+    unawaited(_inbox.sync());
     // Rows heard before the outbox had loaded: their failed messages checked too.
     for (final row in _inbox.chats.value) {
       unawaited(outbox.check(row));
@@ -189,11 +191,12 @@ class Messaging with _MessagingLive, _MessagingPeople {
     await _events.close();
   }
 
-  /// The connection is back (or the app came to the front): what waits goes now, and the inbox hears everything again.
+  /// The connection is back (or the app came to the front): what waits goes now, and the inbox reads only the rows that
+  /// changed meanwhile (its newest page is heard live all along).
   Future<void> wake() async {
     if (_session == null) return;
     _outbox?.wake();
-    await _inbox.refresh();
+    await _inbox.sync();
   }
 
   @override

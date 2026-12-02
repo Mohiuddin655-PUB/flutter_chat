@@ -58,9 +58,22 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
 
   void _told(String uid) => _inboxes[uid]?.add(null);
 
+  /// [uid]'s row of [threadId] kept as [row], stamped as changed now (as the server's rows are).
+  void _put(String uid, String threadId, InboxEntry row) => (_rows[uid] ??= {})[threadId] = row.copyWith(updated: DateTime.now());
+
   @override
   Future<ChatResult<ChatPage<InboxEntry>>> inbox(String uid, {String? after, required int limit}) async =>
       _offline() ?? ChatOk(_slice(_sorted(uid), after, limit));
+
+  @override
+  Future<ChatResult<List<InboxEntry>>> inboxChanged(String uid, {required DateTime since, required int limit}) async {
+    if (_offline<List<InboxEntry>>() case final failed?) return failed;
+    final changed = [
+      for (final r in _rows[uid]?.values ?? const <InboxEntry>[])
+        if (r.updated case final at? when !at.isBefore(since)) r,
+    ]..sort((a, b) => a.updated!.compareTo(b.updated!));
+    return ChatOk(changed.take(limit).toList());
+  }
 
   @override
   Stream<List<InboxEntry>> watchInbox(String uid, {required int limit}) {
@@ -104,7 +117,7 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
   }
 
   void _row(String uid, ChatThread thread, {required DateTime at}) {
-    (_rows[uid] ??= {})[thread.id] = InboxEntry(
+    _put(uid, thread.id, InboxEntry(
       threadId: thread.id,
       kind: thread.kind,
       at: at,
@@ -112,7 +125,7 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
       title: thread.title,
       seq: thread.seq,
       closed: thread.closed,
-    );
+    ));
     _told(uid);
   }
 
@@ -226,11 +239,11 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
       final row = _rows[id]?[thread.id];
       if (kept.content.silent && row != null) {
         // An event moves only the row's seq.
-        (_rows[id] ??= {})[thread.id] = InboxEntry.parse(id, thread.id, {...row.toJson(), 'seq': seq}, previewLength: previewLength)!;
+        _put(id, thread.id, InboxEntry.parse(id, thread.id, {...row.toJson(), 'seq': seq}, previewLength: previewLength)!);
         _told(id);
         continue;
       }
-      (_rows[id] ??= {})[thread.id] = InboxEntry(
+      _put(id, thread.id, InboxEntry(
         threadId: thread.id,
         kind: thread.kind,
         at: now,
@@ -243,7 +256,7 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
         preview: preview.length > previewLength ? preview.substring(0, previewLength) : preview,
         unread: id == kept.from ? 0 : (row?.unread ?? 0) + 1,
         closed: updated.closed,
-      );
+      ));
       _told(id);
     }
     _feeds[thread.id]?.add(kept);
@@ -255,14 +268,14 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
     if (_offline<void>() case final failed?) return failed;
     final thread = _threads[threadId], row = _rows[uid]?[threadId];
     if (thread == null || row == null) return const ChatFailed(ChatFailure.notFound);
-    _rows[uid]![threadId] = row.copyWith(unread: 0, readSeq: seq > row.readSeq ? seq : row.readSeq);
+    _put(uid, threadId, row.copyWith(unread: 0, readSeq: seq > row.readSeq ? seq : row.readSeq));
     _told(uid);
     _live.receipt(threadId, uid, seen: seq);
     if (receipts) {
       for (final id in thread.members.where((m) => m != uid)) {
         final theirs = _rows[id]?[threadId];
         if (theirs == null || theirs.seenSeq >= seq) continue;
-        _rows[id]![threadId] = theirs.copyWith(seenSeq: seq);
+        _put(id, threadId, theirs.copyWith(seenSeq: seq));
         _told(id);
       }
     }
@@ -279,7 +292,7 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
     for (final id in thread.members) {
       final row = _rows[id]?[threadId];
       if (row == null) continue;
-      _rows[id]![threadId] = row.copyWith(closed: true);
+      _put(id, threadId, row.copyWith(closed: true));
       _told(id);
     }
     return const ChatOk(null);

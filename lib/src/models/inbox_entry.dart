@@ -3,7 +3,8 @@ import 'chat_thread.dart';
 
 /// One row of a user's inbox: the chat, who it is with ([partner], a thread's) or its [title] (a group's), its last
 /// message ([seq], [at], [from], [preview], [lastKind], [lastFiles]), how far the user read ([readSeq]) and how far the others saw the user's
-/// ([seenSeq]), how many the user hasn't seen ([unread]), and whether it is [closed].
+/// ([seenSeq]), how many the user hasn't seen ([unread]), whether it is [closed], and when it last changed in any way
+/// ([updated]; null on a row no newer app or server wrote since it began to be kept).
 class InboxEntry {
   /// Chat [threadId]'s row.
   const InboxEntry({
@@ -21,7 +22,11 @@ class InboxEntry {
     this.lastFiles = 0,
     this.unread = 0,
     this.closed = false,
+    this.updated,
   });
+
+  /// When the row last changed in any way (the server's time): a phone reads only the rows changed since it last did.
+  final DateTime? updated;
 
   /// The chat.
   final String threadId;
@@ -69,7 +74,7 @@ class InboxEntry {
   bool seenBy(String me) => from == me && seenSeq >= seq && seq > 0;
 
   /// The same row with what is given changed.
-  InboxEntry copyWith({int? unread, int? readSeq, int? seenSeq, bool? closed}) => InboxEntry(
+  InboxEntry copyWith({int? unread, int? readSeq, int? seenSeq, bool? closed, DateTime? updated}) => InboxEntry(
     threadId: threadId,
     kind: kind,
     at: at,
@@ -84,6 +89,7 @@ class InboxEntry {
     lastFiles: lastFiles,
     unread: unread ?? this.unread,
     closed: closed ?? this.closed,
+    updated: updated ?? this.updated,
   );
 
   /// The same row: every field alike (a snapshot that didn't change it).
@@ -103,10 +109,11 @@ class InboxEntry {
       other.lastKind == lastKind &&
       other.lastFiles == lastFiles &&
       other.unread == unread &&
-      other.closed == closed;
+      other.closed == closed &&
+      other.updated == updated;
 
   @override
-  int get hashCode => Object.hash(threadId, kind, at, partner, title, seq, readSeq, seenSeq, from, preview, lastKind, lastFiles, unread, closed);
+  int get hashCode => Object.hash(threadId, kind, at, partner, title, seq, readSeq, seenSeq, from, preview, lastKind, lastFiles, unread, closed, updated);
 
   /// As the server keeps it (its thread is the key).
   Map<String, Object?> toJson() => {
@@ -123,6 +130,7 @@ class InboxEntry {
     if (lastFiles > 0) 'lastFiles': lastFiles,
     'unread': unread,
     'closed': closed,
+    'updated': ?updated?.millisecondsSinceEpoch,
   };
 
   /// [value] as [me]'s row for [threadId]; null when anything isn't right ([previewLength] at most).
@@ -132,7 +140,7 @@ class InboxEntry {
     final title = value['title'] ?? '', from = value['from'] ?? '', preview = value['preview'] ?? '';
     final seq = value['seq'] ?? 0, readSeq = value['readSeq'] ?? 0, seenSeq = value['seenSeq'] ?? 0;
     final unread = value['unread'] ?? 0, closed = value['closed'] ?? false;
-    final lastKind = value['lastKind'] ?? '', lastFiles = value['lastFiles'] ?? 0;
+    final lastKind = value['lastKind'] ?? '', lastFiles = value['lastFiles'] ?? 0, updated = value['updated'];
     if (kind == null || at is! int || title is! String || from is! String || preview is! String) return null;
     if (kind == ChatKind.thread && (!ChatIds.valid(partner) || partner == me)) return null;
     if (seq is! int || readSeq is! int || seenSeq is! int || unread is! int || unread < 0 || closed is! bool) return null;
@@ -152,6 +160,7 @@ class InboxEntry {
       lastFiles: lastFiles,
       unread: unread,
       closed: closed,
+      updated: updated is int ? DateTime.fromMillisecondsSinceEpoch(updated) : null,
     );
   }
 }
