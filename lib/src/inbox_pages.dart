@@ -22,33 +22,48 @@ mixin _InboxPages {
   /// The most rows a [sync] reads at once.
   static const _changesPage = 100;
 
+  /// How often a [sync] reads every row again, and where it keeps when it last did (the phone's store, under a name no
+  /// chat can have, as a time in milliseconds).
+  static const _fullEvery = Duration(days: 1);
+  static const _fullKey = '~inbox';
+
   /// The app server's rows kept on this phone.
   Map<String, InboxEntry> _kept(ChatSession s) => _rows.putIfAbsent(s.config.remote, () => {});
 
-  /// In step with the server: the first time (nothing kept that says when it changed) every row is read, a page at a
-  /// time; after that only the rows changed since the newest change kept. A launch, the app coming back to the front
-  /// and the connection coming back each sync; a row taken away (left, wiped) goes with the live page or a [refresh].
+  /// In step with the server: the first time (nothing kept that says when it changed), and once a day after (rows an
+  /// older app version changed say nothing of it), every row is read again, a page at a time; else only the rows
+  /// changed since the newest change kept, and the chats removed since (dropped). A launch, the app coming back to the
+  /// front and the connection coming back each sync.
   Future<void> sync() async {
     final s = _s;
     if (s == null || _loading) return;
     final newest = _kept(s).values.map((r) => r.updated).nonNulls.fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
-    if (newest == null) {
-      while (await more()) {}
-      return;
+    final full = await kept(s.config, 'inbox full', () => s.config.local.synced(s.uid, _fullKey), 0);
+    if (newest == null || DateTime.now().millisecondsSinceEpoch - full > _fullEvery.inMilliseconds) {
+      _loading = true;
+      try {
+        if (await _readAll(s)) await quietly(s.config, 'inbox full', () => s.config.local.saveSynced(s.uid, _fullKey, DateTime.now().millisecondsSinceEpoch));
+      } finally {
+        _loading = false;
+      }
+      return _show();
     }
     // The whole inbox is kept already: scrolling reads nothing more.
     _olderDone = true;
     _loading = true;
     try {
-      var since = newest.subtract(_overlap);
+      final since = newest.subtract(_overlap);
+      var from = since;
       while (identical(_s, s)) {
-        final got = await guard<List<InboxEntry>>(s.config, 'inbox sync', () => s.config.remote.inboxChanged(s.uid, since: since, limit: _changesPage));
+        final got = await guard<List<InboxEntry>>(s.config, 'inbox sync', () => s.config.remote.inboxChanged(s.uid, since: from, limit: _changesPage));
         if (got case ChatFailed()) return;
         final rows = (got as ChatOk<List<InboxEntry>>).value;
         _merge(s, rows, fresh: false);
         if (rows.length < _changesPage) break;
-        since = rows.last.updated ?? since;
+        from = rows.last.updated ?? from;
       }
+      final removed = await guard<List<String>>(s.config, 'inbox removed', () => s.config.remote.inboxRemoved(s.uid, since: since, limit: _changesPage));
+      if (removed case ChatOk(:final value)) await _drop(s, value);
       await _save(s);
       await _show();
     } finally {
@@ -87,23 +102,39 @@ mixin _InboxPages {
     if (s == null || _loading || _full) return _show();
     _loading = true;
     try {
-      final heard = <String>{};
-      String? after;
-      do {
-        final value = await _page(s, after);
-        if (value == null || !identical(_s, s)) return;
-        _merge(s, value.items, fresh: true);
-        heard.addAll(value.items.map((r) => r.threadId));
-        after = value.next;
-      } while (after != null);
-      _kept(s).removeWhere((id, _) => !heard.contains(id) && !_live.contains(id));
-      _next = null;
-      _olderDone = true;
-      await _save(s);
+      await _readAll(s);
     } finally {
       _loading = false;
     }
     await _show();
+  }
+
+  /// Every row read again, a page at a time, each replacing what was kept; a row kept and not read (outside the live
+  /// page) is gone. False when it couldn't finish.
+  Future<bool> _readAll(ChatSession s) async {
+    final heard = <String>{};
+    String? after;
+    do {
+      final value = await _page(s, after);
+      if (value == null || !identical(_s, s)) return false;
+      _merge(s, value.items, fresh: true);
+      heard.addAll(value.items.map((r) => r.threadId));
+      after = value.next;
+    } while (after != null);
+    await _drop(s, [for (final id in _kept(s).keys) if (!heard.contains(id) && !_live.contains(id)) id]);
+    _next = null;
+    _olderDone = true;
+    await _save(s);
+    return true;
+  }
+
+  /// [ids] gone from the kept inbox, with what this phone kept of them.
+  Future<void> _drop(ChatSession s, List<String> ids) async {
+    final kept = _kept(s);
+    for (final id in ids) {
+      if (kept.remove(id) == null) continue;
+      await quietly(s.config, 'inbox forget', () => s.config.local.forget(s.uid, id));
+    }
   }
 
   Future<ChatPage<InboxEntry>?> _page(ChatSession s, String? after) async {

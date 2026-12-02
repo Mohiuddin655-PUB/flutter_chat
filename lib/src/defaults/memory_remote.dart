@@ -58,6 +58,14 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
 
   void _told(String uid) => _inboxes[uid]?.add(null);
 
+  /// When each user's row of a chat was removed, as the server marks it.
+  final _removed = <String, Map<String, DateTime>>{};
+
+  /// [uid]'s row of [threadId] removed, and marked so.
+  void _drop(String uid, String threadId) {
+    if (_rows[uid]?.remove(threadId) != null) (_removed[uid] ??= {})[threadId] = DateTime.now();
+  }
+
   /// [uid]'s row of [threadId] kept as [row], stamped as changed now (as the server's rows are).
   void _put(String uid, String threadId, InboxEntry row) => (_rows[uid] ??= {})[threadId] = row.copyWith(updated: DateTime.now());
 
@@ -73,6 +81,13 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
         if (r.updated case final at? when !at.isBefore(since)) r,
     ]..sort((a, b) => a.updated!.compareTo(b.updated!));
     return ChatOk(changed.take(limit).toList());
+  }
+
+  @override
+  Future<ChatResult<List<String>>> inboxRemoved(String uid, {required DateTime since, required int limit}) async {
+    if (_offline<List<String>>() case final failed?) return failed;
+    final gone = [...?_removed[uid]?.entries.where((e) => !e.value.isBefore(since))]..sort((a, b) => a.value.compareTo(b.value));
+    return ChatOk([for (final e in gone.take(limit)) e.key]);
   }
 
   @override
@@ -187,7 +202,7 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
     if (thread.kind != ChatKind.group || (by != id && !_manages(threadId, by))) return const ChatFailed(ChatFailure.refused);
     _members[threadId]!.remove(id);
     _threads[threadId] = thread.copyWith(members: [..._members[threadId]!.keys]..sort());
-    _rows[id]?.remove(threadId);
+    _drop(id, threadId);
     _told(id);
     return const ChatOk(null);
   }
@@ -309,7 +324,7 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
         continue;
       }
       for (final id in thread.members) {
-        _rows[id]?.remove(threadId);
+        _drop(id, threadId);
         _told(id);
       }
       _threads.remove(threadId);
