@@ -53,8 +53,8 @@ final class MediaItem {
   }
 }
 
-/// Photos and videos together, in the order they were picked, with a caption. Older messages keep their own kinds
-/// ([ImageMessage], [VideoMessage]).
+/// Photos and videos together, in the order they were picked, with a caption. A photo or a video alone may still go as
+/// its own kind ([ImageMessage], [VideoMessage]).
 final class MediaMessage extends MessageContent {
   /// [items], with [text] under them.
   const MediaMessage(this.items, {this.text = ''});
@@ -101,16 +101,4 @@ final class MediaMessage extends MessageContent {
     final items = [for (final v in list) ?MediaItem._parse(v, local)];
     return items.length == list.length ? MediaMessage(items, text: text) : null;
   }
-}
-
-/// Photos and videos read alike, whatever kind they were sent as.
-extension MessageMedia on MessageContent {
-  /// Its photos and videos as one [MediaMessage]: an older [ImageMessage] or [VideoMessage] read as one too, so an app
-  /// shows them all alike; null for any other kind. What the server keeps doesn't change.
-  MediaMessage? get asMedia => switch (this) {
-    final MediaMessage m => m,
-    ImageMessage(:final images, :final text) => MediaMessage([for (final f in images) MediaItem.image(f)], text: text),
-    VideoMessage(:final clip, :final secs, :final thumb, :final text) => MediaMessage([MediaItem.video(clip, secs: secs, thumb: thumb)], text: text),
-    _ => null,
-  };
 }
