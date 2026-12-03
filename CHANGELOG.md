@@ -1,3 +1,7 @@
+## 5.1.0
+
+- Message.labels: what the sender's phone found in a message (the app's own names), kept with it as `labels`.
+
 ## 5.0.0
 
 - Typing leaves the package: Chat.typing and Chat.type, and ChatRemote.typing and watchTyping, are gone. Who is

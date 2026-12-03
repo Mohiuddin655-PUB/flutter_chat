@@ -35,6 +35,7 @@ class Message {
     this.unsent = false,
     this.pinned = false,
     this.reactions = const {},
+    this.labels,
   });
 
   /// Its id ([ChatIds.next]), the same on every phone.
@@ -49,6 +50,10 @@ class Message {
   final MessageContent content;
   /// Its place in the chat, given by the server (0 until it is kept).
   final int seq;
+  /// What its sender's phone found in it (the app's own names), so the other phones need not check it again: empty for
+  /// nothing found, null when it wasn't checked (an older app's).
+  final List<String>? labels;
+
   /// The message it quotes.
   final String? replyTo;
 
@@ -89,6 +94,7 @@ class Message {
     bool? unsent,
     bool? pinned,
     Map<String, Set<String>>? reactions,
+    List<String>? labels,
   }) => Message(
     id: id,
     threadId: threadId,
@@ -105,6 +111,7 @@ class Message {
     unsent: unsent ?? this.unsent,
     pinned: pinned ?? this.pinned,
     reactions: reactions ?? this.reactions,
+    labels: labels ?? this.labels,
   );
 
   /// As the server keeps it; with [local], its files' paths on this phone too.
@@ -116,6 +123,8 @@ class Message {
     'reply': ?replyTo,
     'root': ?root,
     if (forwarded) 'fwd': true,
+    // One string, as CDB keeps no empty list.
+    'labels': ?labels?.join(','),
     'expires': ?expiresAt?.millisecondsSinceEpoch,
     'content': content.toJson(local: local),
     // How the phone last showed it, so search and a first look need no events.
@@ -134,6 +143,9 @@ class Message {
     final unsent = local && value['unsent'] == true, pinned = local && value['pinned'] == true, edited = local ? value['edited'] : null;
     if (!ChatIds.valid(id) || from is! String || !members.contains(from) || at is! int || seq is! int || seq < 0) return null;
     if ((reply != null && !ChatIds.valid(reply)) || (root != null && !ChatIds.valid(root))) return null;
+    // Labels that aren't a short string are left out: the message is then checked as an unlabelled one.
+    final labels = value['labels'];
+    final found = labels is String && labels.length <= 100 ? [for (final l in labels.split(',')) if (l.isNotEmpty) l] : null;
     final content = MessageContent.parse(value['content'], limits, local: local);
     if (content == null) return null;
     return Message(
@@ -146,6 +158,7 @@ class Message {
       replyTo: reply as String?,
       root: root as String?,
       forwarded: forwarded,
+      labels: found,
       expiresAt: expires == null ? null : DateTime.fromMillisecondsSinceEpoch(expires as int),
       unsent: unsent,
       pinned: pinned,
