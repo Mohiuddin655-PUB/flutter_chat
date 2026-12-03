@@ -6,8 +6,6 @@ publish_to: 'none'
 environment:
   sdk: ^3.13.2
 
-resolution: workspace
-
 dependencies:
   flutter:
     sdk: flutter
