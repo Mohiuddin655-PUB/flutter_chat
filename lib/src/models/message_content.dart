@@ -3,9 +3,10 @@ import '../limits.dart';
 import 'chat_file.dart';
 
 part 'message_events.dart';
+part 'message_media.dart';
 
-/// What a message says: [TextMessage], [ImageMessage], [AudioMessage], [VideoMessage], [LinkMessage] or
-/// [CustomMessage]. A chat's send takes one; the package adds who, when and its id.
+/// What a message says: [TextMessage], [ImageMessage], [MediaMessage], [AudioMessage], [VideoMessage], [LinkMessage]
+/// or [CustomMessage]. A chat's send takes one; the package adds who, when and its id.
 sealed class MessageContent {
   const MessageContent();
 
@@ -44,6 +45,7 @@ sealed class MessageContent {
     final content = switch (value['kind']) {
       TextMessage.name => TextMessage._parse(value),
       ImageMessage.name => ImageMessage._parse(value, local),
+      MediaMessage.name => MediaMessage._parse(value, local),
       AudioMessage.name => AudioMessage._parse(value, local),
       VideoMessage.name => VideoMessage._parse(value, local),
       LinkMessage.name => LinkMessage._parse(value),
