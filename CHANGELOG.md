@@ -1,3 +1,8 @@
+## 5.2.0
+
+- MediaMessage (kind `media`): photos and videos together in one message, each a MediaItem of its own kind (a
+  video with its length and still), with a caption. ImageMessage and VideoMessage stay as they are.
+
 ## 5.1.0
 
 - Message.labels: what the sender's phone found in a message (the app's own names), kept with it as `labels`.

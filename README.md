@@ -33,8 +33,10 @@ await Messaging.i.wake();                  // the connection is back
 await Messaging.i.logout();
 ```
 
-Messages are `TextMessage` (with mentions), `ImageMessage`, `AudioMessage`, `VideoMessage`, `LinkMessage` and
-`CustomMessage`. On a message: `chat.edit`, `unsend`, `react`, `unreact`; replies in a thread with
+Messages are `TextMessage` (with mentions), `ImageMessage`, `AudioMessage`, `VideoMessage`, `MediaMessage`,
+`LinkMessage` and `CustomMessage`. A `MediaMessage` carries photos and videos together in one message, in the
+order picked (`MediaItem.image(file)`, `MediaItem.video(file, secs: …, thumb: …)`), with a caption; an app may
+send it or keep sending `ImageMessage` and `VideoMessage`, and each kind shows as its own. On a message: `chat.edit`, `unsend`, `react`, `unreact`; replies in a thread with
 `send(…, root: id)` and `chat.replies(id)`. Live: `chat.receipts` (each member's delivered and seen),
 (typing is typing_kit's and presence is presence_kit's, not here). Also `chat.pin`,
 `unpin` and `pinned`; `chat.forward(id, toThreadId)`; disappearing messages with `send(…, expires: duration)`;
