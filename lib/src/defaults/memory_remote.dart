@@ -12,6 +12,7 @@ import '../models/chat_result.dart';
 import '../models/chat_thread.dart';
 import '../models/inbox_entry.dart';
 import '../models/message.dart';
+import '../models/message_content.dart';
 import 'memory_live.dart';
 
 part 'memory_remote_live.dart';
@@ -260,8 +261,9 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
     for (final id in updated.members) {
       final row = _rows[id]?[thread.id];
       if (kept.content.silent && row != null) {
-        // An event moves only the row's seq.
-        _put(id, thread.id, InboxEntry.parse(id, thread.id, {...row.toJson(), 'seq': seq}, previewLength: previewLength)!);
+        // An event moves only the row's seq, and a reaction on the last shown message is kept with it.
+        final reaction = _reactionOn(row, all, kept);
+        _put(id, thread.id, InboxEntry.parse(id, thread.id, {...row.toJson(), 'seq': seq, ...reaction}, previewLength: previewLength)!);
         _told(id);
         continue;
       }
@@ -274,6 +276,7 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
         seq: seq,
         readSeq: id == kept.from ? seq : row?.readSeq ?? 0,
         seenSeq: row?.seenSeq ?? 0,
+        lastSeq: seq,
         from: kept.from,
         preview: preview.length > previewLength ? preview.substring(0, previewLength) : preview,
         unread: id == kept.from ? 0 : (row?.unread ?? 0) + 1,
@@ -283,6 +286,17 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
     }
     _feeds[thread.id]?.add(kept);
     return ChatOk(kept);
+  }
+
+  /// [event]'s change to [row]'s reaction when it is a reaction on the last shown message: its emoji put there, or
+  /// the same one taken off by whoever put it; nothing otherwise.
+  static Map<String, Object?> _reactionOn(InboxEntry row, List<Message> all, Message event) {
+    final c = event.content;
+    if (c is! ReactionMessage) return const {};
+    final target = all.where((m) => m.id == c.target).firstOrNull;
+    if (target == null || target.seq != row.shownSeq) return const {};
+    if (c.add) return {'react': c.emoji, 'reactFrom': event.from};
+    return row.reactFrom == event.from && row.react == c.emoji ? {'react': null, 'reactFrom': null} : const {};
   }
 
   @override

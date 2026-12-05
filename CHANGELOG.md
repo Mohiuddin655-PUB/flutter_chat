@@ -1,3 +1,10 @@
+## 5.3.0
+
+- InboxEntry.lastSeq: the last shown message's seq, which an event (an edit, an unsend, a reaction) doesn't move, so
+  seenBy (and InboxEntry.shownSeq) still hold after one. Kept only while the row's lastAt is its at: 0 on an older
+  row, or after a message from an app that doesn't keep it, and seq is used.
+- InboxEntry.react and reactFrom: a reaction on the last shown message, kept until the next message.
+
 ## 5.2.0
 
 - MediaMessage (kind `media`): photos and videos together in one message, each a MediaItem of its own kind (a

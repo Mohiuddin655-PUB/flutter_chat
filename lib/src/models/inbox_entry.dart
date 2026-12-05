@@ -4,7 +4,10 @@ import 'chat_thread.dart';
 /// One row of a user's inbox: the chat, who it is with ([partner], a thread's) or its [title] (a group's), its last
 /// message ([seq], [at], [from], [preview], [lastKind], [lastFiles]), how far the user read ([readSeq]) and how far the others saw the user's
 /// ([seenSeq]), how many the user hasn't seen ([unread]), whether it is [closed], and when it last changed in any way
-/// ([updated]; null on a row no newer app or server wrote since it began to be kept).
+/// ([updated]; null on a row no newer app or server wrote since it began to be kept). An event (an edit, an unsend, a
+/// reaction) moves [seq] but not the last shown message ([lastSeq]); a reaction to that message is kept as [react] and
+/// [reactFrom] until the next message. Both are trusted only while the row's lastAt is its [at] (written together): a
+/// message from an app that doesn't keep them moves [at] alone, and the row goes back to [seq].
 class InboxEntry {
   /// Chat [threadId]'s row.
   const InboxEntry({
@@ -16,6 +19,9 @@ class InboxEntry {
     this.seq = 0,
     this.readSeq = 0,
     this.seenSeq = 0,
+    this.lastSeq = 0,
+    this.react = '',
+    this.reactFrom = '',
     this.from = '',
     this.preview = '',
     this.lastKind = '',
@@ -52,6 +58,18 @@ class InboxEntry {
   /// How far the others saw the user's messages (a seq).
   final int seenSeq;
 
+  /// The last shown message's seq (events after it don't move it); 0 on a row written before it was kept.
+  final int lastSeq;
+
+  /// The emoji someone put on the last shown message, empty when none.
+  final String react;
+
+  /// Who put [react] there.
+  final String reactFrom;
+
+  /// The last shown message's seq: [lastSeq], or [seq] on a row that doesn't keep it.
+  int get shownSeq => lastSeq > 0 ? lastSeq : seq;
+
   /// Who sent the last message.
   final String from;
 
@@ -71,7 +89,7 @@ class InboxEntry {
   final bool closed;
 
   /// The user's last message has been seen by the others.
-  bool seenBy(String me) => from == me && seenSeq >= seq && seq > 0;
+  bool seenBy(String me) => from == me && seenSeq >= shownSeq && shownSeq > 0;
 
   /// The same row with what is given changed.
   InboxEntry copyWith({int? unread, int? readSeq, int? seenSeq, bool? closed, DateTime? updated}) => InboxEntry(
@@ -83,6 +101,9 @@ class InboxEntry {
     seq: seq,
     readSeq: readSeq ?? this.readSeq,
     seenSeq: seenSeq ?? this.seenSeq,
+    lastSeq: lastSeq,
+    react: react,
+    reactFrom: reactFrom,
     from: from,
     preview: preview,
     lastKind: lastKind,
@@ -104,6 +125,9 @@ class InboxEntry {
       other.seq == seq &&
       other.readSeq == readSeq &&
       other.seenSeq == seenSeq &&
+      other.lastSeq == lastSeq &&
+      other.react == react &&
+      other.reactFrom == reactFrom &&
       other.from == from &&
       other.preview == preview &&
       other.lastKind == lastKind &&
@@ -113,7 +137,26 @@ class InboxEntry {
       other.updated == updated;
 
   @override
-  int get hashCode => Object.hash(threadId, kind, at, partner, title, seq, readSeq, seenSeq, from, preview, lastKind, lastFiles, unread, closed, updated);
+  int get hashCode => Object.hash(
+    threadId,
+    kind,
+    at,
+    partner,
+    title,
+    seq,
+    readSeq,
+    seenSeq,
+    lastSeq,
+    react,
+    reactFrom,
+    from,
+    preview,
+    lastKind,
+    lastFiles,
+    unread,
+    closed,
+    updated,
+  );
 
   /// As the server keeps it (its thread is the key).
   Map<String, Object?> toJson() => {
@@ -124,6 +167,10 @@ class InboxEntry {
     'seq': seq,
     'readSeq': readSeq,
     'seenSeq': seenSeq,
+    if (lastSeq > 0) 'lastSeq': lastSeq,
+    if (react.isNotEmpty) 'react': react,
+    if (lastSeq > 0 || react.isNotEmpty) 'lastAt': at.millisecondsSinceEpoch,
+    if (reactFrom.isNotEmpty) 'reactFrom': reactFrom,
     'from': from,
     'preview': preview,
     if (lastKind.isNotEmpty) 'lastKind': lastKind,
@@ -141,10 +188,14 @@ class InboxEntry {
     final seq = value['seq'] ?? 0, readSeq = value['readSeq'] ?? 0, seenSeq = value['seenSeq'] ?? 0;
     final unread = value['unread'] ?? 0, closed = value['closed'] ?? false;
     final lastKind = value['lastKind'] ?? '', lastFiles = value['lastFiles'] ?? 0, updated = value['updated'];
+    final lastSeq = value['lastSeq'] ?? 0, react = value['react'] ?? '', reactFrom = value['reactFrom'] ?? '';
+    final tied = value['lastAt'] == at;
     if (kind == null || at is! int || title is! String || from is! String || preview is! String) return null;
     if (kind == ChatKind.thread && (!ChatIds.valid(partner) || partner == me)) return null;
     if (seq is! int || readSeq is! int || seenSeq is! int || unread is! int || unread < 0 || closed is! bool) return null;
     if (preview.length > previewLength || lastKind is! String || lastFiles is! int) return null;
+    // A reaction that isn't right is only left out: the row still shows.
+    final reacted = tied && react is String && reactFrom is String && react.length <= 16 && (reactFrom.isEmpty || ChatIds.valid(reactFrom));
     return InboxEntry(
       threadId: threadId,
       kind: kind,
@@ -154,6 +205,9 @@ class InboxEntry {
       seq: seq,
       readSeq: readSeq,
       seenSeq: seenSeq,
+      lastSeq: tied && lastSeq is int && lastSeq > 0 && lastSeq <= seq ? lastSeq : 0,
+      react: reacted ? react : '',
+      reactFrom: reacted ? reactFrom : '',
       from: from,
       preview: preview,
       lastKind: lastKind,
