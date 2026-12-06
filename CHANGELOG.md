@@ -1,3 +1,8 @@
+## 5.4.0
+
+- Messaging.sendTo: a message sent to one of the user's chats without opening it (like a forward's target), so a
+  share from another app doesn't mark that chat read or tell it opened.
+
 ## 5.3.0
 
 - InboxEntry.lastSeq: the last shown message's seq, which an event (an edit, an unsend, a reaction) doesn't move, so

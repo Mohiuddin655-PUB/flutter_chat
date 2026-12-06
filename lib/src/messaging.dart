@@ -21,6 +21,7 @@ import 'models/chat_start.dart';
 import 'models/chat_thread.dart';
 import 'models/message.dart';
 import 'models/outbox_item.dart';
+import 'models/send_result.dart';
 import 'models/message_content.dart';
 
 part 'messaging_live.dart';
@@ -262,6 +263,14 @@ class Messaging with _MessagingLive, _MessagingPeople {
       return ChatOk(ChatThread(id: id, kind: ChatKind.thread, members: [s.uid, partner]..sort(), at: row.at, closed: row.closed, seq: row.seq));
     }
     return guard<ChatThread>(_config, 'open', () => _config.remoteOf(id).thread(id));
+  }
+
+  /// [content] sent to the user's chat [id] without opening it (a share from another app): as [Chat.send] would, through
+  /// the outbox, but the chat isn't made active, marked read or told as opened.
+  Future<SendResult> sendTo(String id, MessageContent content) async {
+    final found = await _find(id);
+    if (found case ChatFailed(:final failure)) return SendInvalid(failure);
+    return (found as ChatOk<Chat>).value.send(content);
   }
 
   /// The chat [id] without opening it (a forward's target): the open or kept one, else made and kept.
