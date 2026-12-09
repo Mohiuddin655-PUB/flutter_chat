@@ -101,18 +101,12 @@ mixin _InboxPages {
     }
   }
 
-  /// A pull to refresh: the newest page listened to again, and every row read again, a page at a time, so each is
-  /// fresh and a row taken away meanwhile goes.
+  /// A pull to refresh: the newest page listened to again, and older rows brought in step as [sync] does (only what
+  /// changed or was removed since; every row only when [sync] would read them all), as messengers do, so a long inbox
+  /// isn't read whole on each pull.
   Future<void> refresh() async {
     _listen();
-    final s = _s;
-    if (s == null || _loading || _full) return _show();
-    _loading = true;
-    try {
-      await _readAll(s);
-    } finally {
-      _loading = false;
-    }
+    if (!_full) await sync();
     await _show();
   }
 

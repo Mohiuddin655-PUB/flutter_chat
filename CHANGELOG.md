@@ -1,3 +1,8 @@
+## 5.4.1
+
+- Inbox.refresh (a pull to refresh) reads only the rows changed or removed since the newest kept, as sync does, instead
+  of every row a page at a time; every row only when sync would read them all (the first time, then once a day).
+
 ## 5.4.0
 
 - Messaging.sendTo: a message sent to one of the user's chats without opening it (like a forward's target), so a
