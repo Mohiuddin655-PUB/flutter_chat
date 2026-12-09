@@ -1,3 +1,9 @@
+## 5.6.0
+
+- The inbox never reads every row again: sync reads only the rows changed and removed since (every change to a row
+  says when it was made), and a phone away longer than removed marks are kept (30 days) starts again from the newest
+  page. Old removed marks are let go once a day.
+
 ## 5.5.1
 
 - Inbox paging fixes: a scrolled page is added (it was left out as older than the kept rows); kept rows past
