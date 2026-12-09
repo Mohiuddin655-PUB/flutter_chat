@@ -15,6 +15,10 @@ abstract interface class ChatRemote {
   /// [uid]'s inbox rows, newest first, [limit] at a time; [after] is the last page's [ChatPage.next].
   Future<ChatResult<ChatPage<InboxEntry>>> inbox(String uid, {String? after, required int limit});
 
+  /// Where the page after [row] starts: the [after] of [inbox] that reads on from it (a page's [ChatPage.next] when
+  /// [row] is its last), so a phone that kept rows down to [row] reads on from there.
+  String inboxAfter(InboxEntry row);
+
   /// [uid]'s rows changed at [since] or after (their [InboxEntry.updated]), the earliest changed first, [limit] at
   /// most: read once, so a phone that keeps the whole inbox reads only what changed. Rows no newer app or server wrote
   /// since have no time and are left out.

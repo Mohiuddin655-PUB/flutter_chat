@@ -1,3 +1,11 @@
+## 5.5.0
+
+- The inbox is kept on the phone as messengers keep it at any size: the newest rows down to the oldest read so far,
+  at most ChatLimits.inboxKept (500; pinned ones on top), the oldest let go first. A launch reads only the newest page;
+  scrolling reads the page after the oldest kept, once (where it ended is remembered), never every row.
+- The daily check reads again only the kept rows, not the whole inbox.
+- ChatRemote.inboxAfter: where the page after a row starts, so paging goes on from the rows kept.
+
 ## 5.4.2
 
 - Inbox.refresh never reads every row: only the newest page listened to again and the rows changed or removed

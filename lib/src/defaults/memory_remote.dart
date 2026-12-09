@@ -47,7 +47,7 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
   ChatResult<T>? _offline<T>() => reachable ? null : const ChatFailed(ChatFailure.unreachable);
 
   List<InboxEntry> _sorted(String uid) {
-    final rows = [...?_rows[uid]?.values]..sort((a, b) => b.at.compareTo(a.at));
+    final rows = [...?_rows[uid]?.values]..sort((a, b) => a.at == b.at ? b.threadId.compareTo(a.threadId) : b.at.compareTo(a.at));
     return rows;
   }
 
@@ -71,8 +71,20 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
   void _put(String uid, String threadId, InboxEntry row) => (_rows[uid] ??= {})[threadId] = row.copyWith(updated: DateTime.now());
 
   @override
-  Future<ChatResult<ChatPage<InboxEntry>>> inbox(String uid, {String? after, required int limit}) async =>
-      _offline() ?? ChatOk(_slice(_sorted(uid), after, limit));
+  Future<ChatResult<ChatPage<InboxEntry>>> inbox(String uid, {String? after, required int limit}) async {
+    if (_offline<ChatPage<InboxEntry>>() case final failed?) return failed;
+    final cut = after?.split('|'), at = int.tryParse(cut?.first ?? '');
+    // Rows after the cursor's row in the server's order (newest first; the same time by thread, the larger first).
+    final rows = [
+      for (final r in _sorted(uid))
+        if (at == null || r.at.millisecondsSinceEpoch < at || (r.at.millisecondsSinceEpoch == at && r.threadId.compareTo(cut!.last) < 0)) r,
+    ];
+    final page = rows.take(limit).toList();
+    return ChatOk(ChatPage(page, next: rows.length > limit ? inboxAfter(page.last) : null));
+  }
+
+  @override
+  String inboxAfter(InboxEntry row) => '${row.at.millisecondsSinceEpoch}|${row.threadId}';
 
   @override
   Future<ChatResult<List<InboxEntry>>> inboxChanged(String uid, {required DateTime since, required int limit}) async {

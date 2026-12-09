@@ -7,6 +7,7 @@ class ChatLimits {
     this.page = 100,
     this.recent = 50,
     this.inbox = 30,
+    this.inboxKept = 500,
     this.members = 30,
     this.blocks = 30,
     this.open = 20,
@@ -35,6 +36,9 @@ class ChatLimits {
 
   /// Inbox rows, members and blocked people read at a time.
   final int inbox;
+
+  /// Inbox rows kept on the phone at most (pinned ones on top), the oldest let go first and read again when scrolled to.
+  final int inboxKept;
   /// Members a page.
   final int members;
   /// Blocked people a page.

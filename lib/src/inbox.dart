@@ -53,10 +53,7 @@ class Inbox with _InboxMarking, _InboxPages {
   @override
   Set<String> _live = const {};
 
-  /// Older pages ([more]): where the next starts (the server's own cursor; null before the first), whether all are
-  /// read, and whether one is on the way (another [more] then does nothing).
-  @override
-  String? _next;
+  /// Older pages ([more]): whether all are kept, and whether one is on the way (another [more] then does nothing).
   @override
   bool _olderDone = false;
   @override
@@ -85,6 +82,7 @@ class Inbox with _InboxMarking, _InboxPages {
     _marks.value = await kept(s.config, 'inbox marks', () => s.config.local.marks(s.uid), const InboxMarks());
     final rows = await kept(s.config, 'inbox kept', () => s.config.local.inbox(s.uid), const <InboxEntry>[]);
     _rows[s.config.remote] = {for (final r in rows) r.threadId: r};
+    _olderDone = await kept(s.config, 'inbox done', () => s.config.local.synced(s.uid, _InboxPages._doneKey), 0) == 1;
     await _show();
     _listen();
   }
@@ -181,7 +179,6 @@ class Inbox with _InboxMarking, _InboxPages {
     _s = null;
     _rows.clear();
     _full = false;
-    _next = null;
     _olderDone = false;
     _live = const {};
     _loading = false;
