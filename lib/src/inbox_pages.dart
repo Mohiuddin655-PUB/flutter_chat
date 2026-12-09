@@ -76,7 +76,6 @@ mixin _InboxPages {
       }
       final removed = await guard<List<String>>(s.config, 'inbox removed', () => s.config.remote.inboxRemoved(s.uid, since: since, limit: _changesPage));
       if (removed case ChatOk(:final value)) await _drop(s, value);
-      _trim(s);
       await _save(s);
       await _show();
     } finally {
@@ -95,9 +94,8 @@ mixin _InboxPages {
       final oldest = _oldest(s);
       final value = await _page(s, oldest == null ? null : s.config.remote.inboxAfter(oldest));
       if (value == null) return false;
-      final added = _merge(s, value.items, fresh: false);
+      final added = _merge(s, value.items, fresh: false, paged: true);
       await _done(s, value.next == null);
-      _trim(s);
       await _save(s);
       await _show();
       return added;
@@ -118,7 +116,6 @@ mixin _InboxPages {
   /// The kept rows read again, a page at a time from the newest down to the oldest kept, each replacing what was kept;
   /// a row kept in that range and not read (outside the live page) is gone. False when it couldn't finish.
   Future<bool> _readKept(ChatSession s) async {
-    _trim(s);
     final oldest = _oldest(s), heard = <String>{};
     InboxEntry? last;
     String? after;
@@ -131,17 +128,19 @@ mixin _InboxPages {
       after = value.next;
       if (after == null) await _done(s, true);
     } while (after != null && oldest != null && last != null && !_older(last, oldest));
+    // Rows are left past the kept ones: scrolling reads them, whatever was remembered before.
+    if (after != null) await _done(s, false);
     await _drop(s, [
       for (final r in _kept(s).values)
         if (!heard.contains(r.threadId) && !_live.contains(r.threadId) && (after == null || (last != null && !_older(r, last)))) r.threadId,
     ]);
-    _trim(s);
     await _save(s);
     return true;
   }
 
   /// Kept rows past [ChatLimits.inboxKept] let go, the oldest first (pinned ones stay); scrolling reads them again.
-  void _trim(ChatSession s) {
+  /// Only as a session starts: rows scrolled to meanwhile stay until the next launch.
+  Future<void> _trim(ChatSession s) async {
     final tail = _tail(s);
     final cap = s.config.limits.inboxKept;
     if (tail.length <= cap) return;
@@ -149,7 +148,9 @@ mixin _InboxPages {
     for (final r in tail.skip(cap)) {
       kept.remove(r.threadId);
     }
-    unawaited(_done(s, false));
+    // Saved before anything reads them again (a second start), so none is taken for kept or all read.
+    await _done(s, false);
+    await _save(s);
   }
 
   /// The kept rows that make the read range (pinned ones are kept apart), the newest first.
@@ -187,9 +188,9 @@ mixin _InboxPages {
   }
 
   /// [rows] merged in; true when one wasn't there yet. [fresh]: they replace what was kept; else a row kept that is
-  /// newer (heard live since) stays. A changed row older than the read range isn't kept: its page brings it.
-  bool _merge(ChatSession s, List<InboxEntry> rows, {required bool fresh}) {
-    final kept = _kept(s), oldest = fresh || _olderDone ? null : _oldest(s);
+  /// newer (heard live since) stays. A changed row older than the read range isn't kept: its page brings it ([paged]).
+  bool _merge(ChatSession s, List<InboxEntry> rows, {required bool fresh, bool paged = false}) {
+    final kept = _kept(s), oldest = fresh || paged || _olderDone ? null : _oldest(s);
     var added = false;
     for (final r in rows) {
       final had = kept[r.threadId];

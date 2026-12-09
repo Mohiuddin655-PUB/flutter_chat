@@ -1,3 +1,9 @@
+## 5.5.1
+
+- Inbox paging fixes: a scrolled page is added (it was left out as older than the kept rows); kept rows past
+  ChatLimits.inboxKept are let go only as a session starts, and saved before going on, so a second start never takes the
+  inbox for all read; the daily check says rows are left when it stops before the end.
+
 ## 5.5.0
 
 - The inbox is kept on the phone as messengers keep it at any size: the newest rows down to the oldest read so far,

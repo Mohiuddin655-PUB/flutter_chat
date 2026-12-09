@@ -83,6 +83,7 @@ class Inbox with _InboxMarking, _InboxPages {
     final rows = await kept(s.config, 'inbox kept', () => s.config.local.inbox(s.uid), const <InboxEntry>[]);
     _rows[s.config.remote] = {for (final r in rows) r.threadId: r};
     _olderDone = await kept(s.config, 'inbox done', () => s.config.local.synced(s.uid, _InboxPages._doneKey), 0) == 1;
+    await _trim(s);
     await _show();
     _listen();
   }
