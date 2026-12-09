@@ -1,3 +1,8 @@
+## 5.4.2
+
+- Inbox.refresh never reads every row: only the newest page listened to again and the rows changed or removed
+  since the newest kept. Every row is read only by sync, in the background (a launch, back to the front, back online).
+
 ## 5.4.1
 
 - Inbox.refresh (a pull to refresh) reads only the rows changed or removed since the newest kept, as sync does, instead

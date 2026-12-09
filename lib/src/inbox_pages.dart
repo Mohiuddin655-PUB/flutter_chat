@@ -40,7 +40,7 @@ mixin _InboxPages {
   Future<void> sync() async {
     final s = _s;
     if (s == null || _loading) return;
-    final newest = _kept(s).values.map((r) => r.updated).nonNulls.fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+    final newest = _newest(s);
     final full = await kept(s.config, 'inbox full', () => s.config.local.synced(s.uid, _fullKey), 0);
     if (newest == null || DateTime.now().millisecondsSinceEpoch - full > _fullEvery.inMilliseconds) {
       _loading = true;
@@ -57,6 +57,11 @@ mixin _InboxPages {
     }
     // The whole inbox is kept already: scrolling reads nothing more.
     _olderDone = true;
+    await _changes(s, newest);
+  }
+
+  /// The rows changed since [newest] (the newest change kept), and the chats removed since (dropped), read once.
+  Future<void> _changes(ChatSession s, DateTime newest) async {
     _loading = true;
     try {
       final since = newest.subtract(_overlap);
@@ -77,6 +82,8 @@ mixin _InboxPages {
       _loading = false;
     }
   }
+
+  DateTime? _newest(ChatSession s) => _kept(s).values.map((r) => r.updated).nonNulls.fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
 
   /// The next older page of the app server's rows, read once; false when there are no more, or while one is on the
   /// way. The first read starts from the newest (a page the live one already has), so it goes on to the next.
@@ -101,12 +108,12 @@ mixin _InboxPages {
     }
   }
 
-  /// A pull to refresh: the newest page listened to again, and older rows brought in step as [sync] does (only what
-  /// changed or was removed since; every row only when [sync] would read them all), as messengers do, so a long inbox
-  /// isn't read whole on each pull.
+  /// A pull to refresh: the newest page listened to again, and only the rows changed or removed since the newest kept,
+  /// as messengers do; never every row, which [sync] reads in the background (a launch, back to the front, back online).
   Future<void> refresh() async {
     _listen();
-    if (!_full) await sync();
+    final s = _s, newest = s == null ? null : _newest(s);
+    if (s != null && newest != null && !_full && !_loading) await _changes(s, newest);
     await _show();
   }
 
