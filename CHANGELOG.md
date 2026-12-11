@@ -1,3 +1,8 @@
+## 5.6.2
+
+- An open chat's live watch, when it fails, backs off as the inbox's does (1 s, doubling up to a minute, give or
+  take a fifth) instead of every 5 s; both share one Backoff.
+
 ## 5.6.1
 
 - The inbox's live watch, when it fails, tries again after 1 s, then twice as long each time up to a minute (give or

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'core/backoff.dart';
 import 'core/chat_live.dart';
 import 'core/fold.dart';
 import 'core/guard.dart';
@@ -91,6 +92,7 @@ class Chat with _ChatMembers, _ChatActions {
   StreamSubscription<Message>? _watch;
   final _subs = <StreamSubscription<Object?>>[];
   Timer? _again;
+  final _backoff = Backoff();
 
   /// Shows what this phone kept, then catches up and listens (Messaging calls it when the chat is opened).
   Future<void> resume(InboxEntry? row) async {
@@ -136,6 +138,7 @@ class Chat with _ChatMembers, _ChatActions {
     _top = false;
     _live.stop();
     _again?.cancel();
+    _backoff.reset();
     _expiry?.cancel();
     unawaited(_watch?.cancel());
     _watch = null;
@@ -197,6 +200,7 @@ class Chat with _ChatMembers, _ChatActions {
     unawaited(_watch?.cancel());
     _watch = _remote.watch(id, after: _synced).listen(
       (m) {
+        _backoff.reset();
         if (m.seq <= _synced + 1) return unawaited(_heard([m]));
         // Some were missed: fetch what lies between.
         if (m.seq > _rowSeq) _rowSeq = m.seq;
@@ -205,7 +209,7 @@ class Chat with _ChatMembers, _ChatActions {
       onError: (Object e, StackTrace st) {
         tell(_s.config, e, st, 'chat watch');
         _again?.cancel();
-        _again = Timer(const Duration(seconds: 5), () => unawaited(_catchUp().then((_) => _listen())));
+        _again = Timer(_backoff.next(), () => unawaited(_catchUp().then((_) => _listen())));
       },
     );
   }
