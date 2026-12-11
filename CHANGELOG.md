@@ -1,3 +1,8 @@
+## 5.6.1
+
+- The inbox's live watch, when it fails, tries again after 1 s, then twice as long each time up to a minute (give or
+  take a fifth), instead of every 5 s; a row heard starts it over.
+
 ## 5.6.0
 
 - The inbox never reads every row again: sync reads only the rows changed and removed since (every change to a row

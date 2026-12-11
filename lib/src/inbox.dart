@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -60,6 +61,16 @@ class Inbox with _InboxMarking, _InboxPages {
   bool _loading = false;
   Timer? _again;
 
+  /// Watch failures in a row: each try waits twice as long as the one before (1 s up to a minute), give or take a
+  /// fifth, so a server that is down isn't hit every few seconds by every phone at once.
+  int _fails = 0;
+  static final _jitter = Random();
+
+  static Duration _wait(int fails) {
+    final ms = 1000 * (1 << min(fails - 1, 6));
+    return Duration(milliseconds: min(ms, 60000) * (80 + _jitter.nextInt(41)) ~/ 100);
+  }
+
   /// Called by [Messaging] when a row changes (an open chat follows its row).
   @override
   void Function(InboxEntry row)? onRow;
@@ -101,11 +112,14 @@ class Inbox with _InboxMarking, _InboxPages {
         remote
             .watchInbox(s.uid, limit: _window)
             .listen(
-              (rows) => unawaited(_heard(remote, rows)),
+              (rows) {
+                _fails = 0;
+                unawaited(_heard(remote, rows));
+              },
               onError: (Object e, StackTrace st) {
                 tell(s.config, e, st, 'inbox watch');
                 _again?.cancel();
-                _again = Timer(const Duration(seconds: 5), _listen);
+                _again = Timer(_wait(++_fails), _listen);
               },
             ),
       );
@@ -173,6 +187,7 @@ class Inbox with _InboxMarking, _InboxPages {
   /// Nobody's any more: everything shown goes.
   void close() {
     _again?.cancel();
+    _fails = 0;
     for (final sub in _subs) {
       unawaited(sub.cancel());
     }
