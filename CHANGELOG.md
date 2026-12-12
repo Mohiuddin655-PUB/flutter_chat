@@ -1,3 +1,14 @@
+## 5.7.0
+
+- Whether every inbox row is kept is remembered under a new name, so a phone that took a short page for the end
+  reads on past it once more.
+- InboxEntry.clearedSeq: the user deleted the chat for themselves up to that seq, as messengers do. Its row isn't
+  shown until a newer message comes (InboxEntry.cleared); the chat never fetches, keeps or shows what is up to it,
+  and search leaves it out; a phone that hears of it drops its own copy. The others keep theirs. Inbox.cleared
+  does it on this phone at once (the app writes it on the user's own row).
+- Inbox.hidden: the rows kept but not shown (hidden, or cleared with nothing newer), newest first, so an app can
+  search every chat.
+
 ## 5.6.3
 
 - InboxEntry.hiddenSeq: a message the user deleted for themselves, kept on their own row, and lastHidden when it is

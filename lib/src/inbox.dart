@@ -28,12 +28,17 @@ class Inbox with _InboxMarking, _InboxPages {
   ChatSession? _s;
 
   final _chats = ValueNotifier<List<InboxEntry>>(const []);
+  final _hidden = ValueNotifier<List<InboxEntry>>(const []);
   final _unread = ValueNotifier<int>(0);
   @override
   final _marks = ValueNotifier<InboxMarks>(const InboxMarks());
 
   /// The rows to show.
   ValueListenable<List<InboxEntry>> get chats => _chats;
+
+  /// The rows kept but not shown (hidden, or deleted for the user with nothing newer), newest first: for a search
+  /// over every chat.
+  ValueListenable<List<InboxEntry>> get hidden => _hidden;
 
   /// How many chats have something the user hasn't seen (or flagged), not counting muted ones.
   ValueListenable<int> get unread => _unread;
@@ -149,6 +154,8 @@ class Inbox with _InboxMarking, _InboxPages {
       await quietly(s.config, 'inbox forget', () => s.config.local.forget(s.uid, id));
     }
     for (final r in rows) {
+      // Deleted for the user on another phone of theirs: what this one kept of it goes too.
+      if (r.clearedSeq > (before[r.threadId]?.clearedSeq ?? r.clearedSeq)) await quietly(s.config, 'inbox forget', () => s.config.local.forget(s.uid, r.threadId));
       // Each row heard is passed on as before, even one equal to the last (an open chat may catch up on it).
       if (!identical(before[r.threadId], r)) onRow?.call(r);
     }
@@ -166,13 +173,32 @@ class Inbox with _InboxMarking, _InboxPages {
     final shown =
         [
           for (final r in all)
-            if (!marks.hidden.contains(r.threadId)) r,
+            if (!marks.hidden.contains(r.threadId) && !r.cleared) r,
         ]..sort((a, b) {
           final pinned = (marks.pinned.contains(b.threadId) ? 1 : 0) - (marks.pinned.contains(a.threadId) ? 1 : 0);
           return pinned != 0 ? pinned : b.at.compareTo(a.at);
         });
     _chats.value = shown;
+    _hidden.value = [
+      for (final r in all)
+        if (marks.hidden.contains(r.threadId) || r.cleared) r,
+    ]..sort((a, b) => b.at.compareTo(a.at));
     _unread.value = shown.where((r) => (r.unread > 0 || marks.flagged.contains(r.threadId)) && !marks.isMuted(r.threadId, now)).length;
+  }
+
+  /// Chat [id] deleted for the user up to [seq], on this phone at once (the app writes it on their own row): its row
+  /// leaves the list, an open chat drops what it showed, and what this phone kept of it goes.
+  Future<void> cleared(String id, int seq) async {
+    final s = _s;
+    if (s == null) return;
+    for (final rows in _rows.values) {
+      final row = rows[id];
+      if (row == null || seq <= row.clearedSeq) continue;
+      onRow?.call(rows[id] = row.copyWith(clearedSeq: seq, unread: 0, readSeq: seq));
+    }
+    await quietly(s.config, 'inbox forget', () => s.config.local.forget(s.uid, id));
+    await _save(s);
+    await _show();
   }
 
   /// Nobody's any more: everything shown goes.
@@ -190,6 +216,7 @@ class Inbox with _InboxMarking, _InboxPages {
     _live = const {};
     _loading = false;
     _chats.value = const [];
+    _hidden.value = const [];
     _unread.value = 0;
     _marks.value = const InboxMarks();
   }

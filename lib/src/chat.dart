@@ -84,6 +84,9 @@ class Chat with _ChatMembers, _ChatActions {
   int _synced = 0;
   int _readTo = 0;
   int _rowSeq = 0;
+
+  /// The user deleted the chat for themselves up to here (a seq): nothing up to it is fetched, kept or shown.
+  int _cleared = 0;
   bool _older = true;
   bool _top = false;
 
@@ -101,6 +104,7 @@ class Chat with _ChatMembers, _ChatActions {
     _synced = await kept(_s.config, 'chat synced', () => local.synced(_s.uid, id), 0);
     // Nothing kept (a new phone): only the newest page is caught up; older ones come with more().
     if (_synced == 0 && _rowSeq > _s.config.limits.page) _synced = _rowSeq - _s.config.limits.page;
+    if (_synced < _cleared) _synced = _cleared;
     _keep(await kept(_s.config, 'chat kept', () => local.messages(_s.uid, id, limit: _s.config.limits.page), const <Message>[]));
     _outbox.items.addListener(_outboxChanged);
     _subs.add(_outbox.sent.listen((m) {
@@ -121,6 +125,7 @@ class Chat with _ChatMembers, _ChatActions {
     follow(row);
     _synced = await kept(_s.config, 'chat synced', () => _s.config.local.synced(_s.uid, id), 0);
     if (_synced == 0 && _rowSeq > _s.config.limits.page) _synced = _rowSeq - _s.config.limits.page;
+    if (_synced < _cleared) _synced = _cleared;
     if (_rowSeq <= _synced) return;
     _quiet = true;
     try {
@@ -160,9 +165,22 @@ class Chat with _ChatMembers, _ChatActions {
     _seen.value = row.seenSeq;
     final ahead = row.seq > _synced;
     _rowSeq = row.seq;
+    if (row.clearedSeq > _cleared) _clear(row.clearedSeq);
     if (row.closed && !_info.value.closed) _info.value = _info.value.copyWith(closed: true);
     // Open, and the server has more than it heard (one came between catching up and listening): fetch it.
     if (ahead && _watch != null) unawaited(_catchUp());
+  }
+
+  /// Deleted for the user up to [seq]: what was kept up to it goes, here and on this phone.
+  void _clear(int seq) {
+    _cleared = seq;
+    if (_synced < seq) _synced = seq;
+    final gone = [for (final m in _kept.values) if (m.seq > 0 && m.seq <= seq) m.id];
+    for (final m in gone) {
+      _kept.remove(m);
+    }
+    if (gone.isNotEmpty) unawaited(quietly(_s.config, 'chat clear', () => _s.config.local.removeMessages(_s.uid, id, gone)));
+    _show();
   }
 
   /// Only what is missing, after [_synced], a page at a time; nothing read when the row says nothing is new. Asked
@@ -241,7 +259,7 @@ class Chat with _ChatMembers, _ChatActions {
 
   void _keep(List<Message> messages) {
     for (final m in messages) {
-      _kept[m.id] = m;
+      if (m.seq == 0 || m.seq > _cleared) _kept[m.id] = m;
     }
     // The server's own (with a seq): a failed copy of one still in the outbox went after all.
     unawaited(_outbox.landed([for (final m in messages) if (m.seq > 0) m.id]));
@@ -290,7 +308,7 @@ class Chat with _ChatMembers, _ChatActions {
   /// Older messages, this phone's first; false when there are none left.
   Future<bool> more() async {
     final oldest = _kept.values.where((m) => m.seq > 0).fold<int?>(null, (a, m) => a == null || m.seq < a ? m.seq : a);
-    if (oldest == null || oldest <= 1) return false;
+    if (oldest == null || oldest <= _cleared + 1) return false;
     final local = await kept(_s.config, 'chat kept', () => _s.config.local.messages(_s.uid, id, before: oldest, limit: _s.config.limits.page), const <Message>[]);
     if (local.isNotEmpty) {
       _keep(local);

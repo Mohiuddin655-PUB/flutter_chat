@@ -73,14 +73,19 @@ mixin _MessagingPeople {
       final remote = threadId == null ? _config.remote : _config.remoteOf(threadId);
       final found = await guard<List<Message>>(_config, 'search', () => remote.search(s.uid, text, threadId: threadId, limit: limit));
       final now = DateTime.now();
-      if (found case ChatOk(:final value)) return ChatOk([for (final m in value) if (await s.receive(m) case final open? when open.searchable(now)) open]);
+      if (found case ChatOk(:final value)) {
+        return ChatOk([for (final m in value) if (!_cleared(m)) if (await s.receive(m) case final open? when open.searchable(now)) open]);
+      }
       return found;
     }
     return guard(_config, 'search', () async {
       final now = DateTime.now();
-      return ChatOk([for (final m in await _config.local.search(s.uid, text, threadId: threadId, limit: limit)) if (m.searchable(now)) m]);
+      return ChatOk([for (final m in await _config.local.search(s.uid, text, threadId: threadId, limit: limit)) if (m.searchable(now) && !_cleared(m)) m]);
     });
   }
+
+  /// [m] is in what the user deleted of its chat for themselves.
+  bool _cleared(Message m) => m.seq > 0 && m.seq <= (_inbox.row(m.threadId)?.clearedSeq ?? 0);
 
   /// Every chat of the user gone (their account is going): the server's, the files, and this phone's copy.
   Future<ChatResult<void>> wipe() async {

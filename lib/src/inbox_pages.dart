@@ -29,7 +29,9 @@ mixin _InboxPages {
   /// marks, and whether every row is kept (the phone's store, under names no chat can have).
   static const _syncedKey = '~inbox';
   static const _forgotKey = '~inboxForgot';
-  static const _doneKey = '~inboxDone';
+  // Renamed in 5.7.0: an older version could keep it set after a short page (read from a live listener's rows), so
+  // every phone reads past it once more.
+  static const _doneKey = '~inboxDone2';
 
   /// How long a removed-chat mark is kept: a phone away longer can't learn every row removed meanwhile, so it starts
   /// again from the newest page.
