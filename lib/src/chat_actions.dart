@@ -7,7 +7,7 @@ mixin _ChatActions {
   ValueNotifier<List<Message>> get _messages;
   Map<String, Message> get _kept;
   Future<ChatResult<Chat>> Function(String threadId) get onFind;
-  Future<SendResult> send(MessageContent content, {String? replyTo, String? root, Duration? expires});
+  Future<SendResult> send(MessageContent content, {String? id, String? replyTo, String? root, Duration? expires});
   void _show();
   Timer? _expiry;
 

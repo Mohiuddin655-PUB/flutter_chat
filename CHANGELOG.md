@@ -1,3 +1,8 @@
+## 5.7.1
+
+- Chat.send takes an optional id: a message the app already shows as its own (one held before it went) goes as that
+  same message, so it isn't shown again as a new one; sent twice, it is still one.
+
 ## 5.7.0
 
 - Whether every inbox row is kept is remembered under a new name, so a phone that took a short page for the end

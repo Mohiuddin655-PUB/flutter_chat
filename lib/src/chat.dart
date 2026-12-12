@@ -329,16 +329,17 @@ class Chat with _ChatMembers, _ChatActions {
   }
 
   /// [content] sent (quoting [replyTo], in [root]'s reply thread; gone for everyone [expires] after it is sent, when
-  /// given): shown at once as sending, then as the outbox gets on.
+  /// given): shown at once as sending, then as the outbox gets on. [id], when given, is its id, so a message the app
+  /// already shows as its own (one held before it went) stays the same one; sent again, it is still one.
   @override
-  Future<SendResult> send(MessageContent content, {String? replyTo, String? root, Duration? expires}) =>
-      _post(content, replyTo: replyTo, root: root, expires: expires);
+  Future<SendResult> send(MessageContent content, {String? id, String? replyTo, String? root, Duration? expires}) =>
+      _post(content, messageId: id, replyTo: replyTo, root: root, expires: expires);
 
-  Future<SendResult> _post(MessageContent content, {String? replyTo, String? root, Duration? expires, bool forwarded = false}) async {
+  Future<SendResult> _post(MessageContent content, {String? messageId, String? replyTo, String? root, Duration? expires, bool forwarded = false}) async {
     final thread = _info.value;
     if (thread.closed) return const SendInvalid(ChatFailure.closed);
     if (!thread.members.contains(_s.uid)) return const SendInvalid(ChatFailure.refused);
-    if (!content.fits(_s.config.limits) || (expires != null && expires <= Duration.zero) || (replyTo != null && !ChatIds.valid(replyTo)) || (root != null && !ChatIds.valid(root))) {
+    if (!content.fits(_s.config.limits) || (expires != null && expires <= Duration.zero) || (messageId != null && !ChatIds.valid(messageId)) || (replyTo != null && !ChatIds.valid(replyTo)) || (root != null && !ChatIds.valid(root))) {
       return const SendInvalid(ChatFailure.invalid);
     }
     final checked = await _s.beforeSend(id, content);
@@ -351,7 +352,7 @@ class Chat with _ChatMembers, _ChatActions {
     }
     final now = DateTime.now();
     final message = Message(
-      id: ChatIds.next(),
+      id: messageId ?? ChatIds.next(),
       threadId: id,
       from: _s.uid,
       at: now,
