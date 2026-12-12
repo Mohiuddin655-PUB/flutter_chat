@@ -6,7 +6,8 @@ import 'chat_thread.dart';
 /// ([seenSeq]), how many the user hasn't seen ([unread]), whether it is [closed], and when it last changed in any way
 /// ([updated]; null on a row no newer app or server wrote since it began to be kept). An event (an edit, an unsend, a
 /// reaction) moves [seq] but not the last shown message ([lastSeq]); a reaction to that message is kept as [react] and
-/// [reactFrom] until the next message. Both are trusted only while the row's lastAt is its [at] (written together): a
+/// [reactFrom] until the next message. [hiddenSeq] is a message the user deleted for themselves, written on their row
+/// alone, so every phone of theirs can say so when it is the last shown one. Both are trusted only while the row's lastAt is its [at] (written together): a
 /// message from an app that doesn't keep them moves [at] alone, and the row goes back to [seq].
 class InboxEntry {
   /// Chat [threadId]'s row.
@@ -29,6 +30,7 @@ class InboxEntry {
     this.unread = 0,
     this.closed = false,
     this.updated,
+    this.hiddenSeq = 0,
   });
 
   /// When the row last changed in any way (the server's time): a phone reads only the rows changed since it last did.
@@ -66,6 +68,12 @@ class InboxEntry {
 
   /// Who put [react] there.
   final String reactFrom;
+
+  /// A message the user deleted for themselves (a seq); 0 when none was written.
+  final int hiddenSeq;
+
+  /// The last shown message is one the user deleted for themselves.
+  bool get lastHidden => hiddenSeq > 0 && hiddenSeq == shownSeq;
 
   /// The last shown message's seq: [lastSeq], or [seq] on a row that doesn't keep it.
   int get shownSeq => lastSeq > 0 ? lastSeq : seq;
@@ -111,6 +119,7 @@ class InboxEntry {
     unread: unread ?? this.unread,
     closed: closed ?? this.closed,
     updated: updated ?? this.updated,
+    hiddenSeq: hiddenSeq,
   );
 
   /// The same row: every field alike (a snapshot that didn't change it).
@@ -134,7 +143,8 @@ class InboxEntry {
       other.lastFiles == lastFiles &&
       other.unread == unread &&
       other.closed == closed &&
-      other.updated == updated;
+      other.updated == updated &&
+      other.hiddenSeq == hiddenSeq;
 
   @override
   int get hashCode => Object.hash(
@@ -156,6 +166,7 @@ class InboxEntry {
     unread,
     closed,
     updated,
+    hiddenSeq,
   );
 
   /// As the server keeps it (its thread is the key).
@@ -178,6 +189,7 @@ class InboxEntry {
     'unread': unread,
     'closed': closed,
     'updated': ?updated?.millisecondsSinceEpoch,
+    if (hiddenSeq > 0) 'hiddenSeq': hiddenSeq,
   };
 
   /// [value] as [me]'s row for [threadId]; null when anything isn't right ([previewLength] at most).
@@ -189,7 +201,7 @@ class InboxEntry {
     final unread = value['unread'] ?? 0, closed = value['closed'] ?? false;
     final lastKind = value['lastKind'] ?? '', lastFiles = value['lastFiles'] ?? 0, updated = value['updated'];
     final lastSeq = value['lastSeq'] ?? 0, react = value['react'] ?? '', reactFrom = value['reactFrom'] ?? '';
-    final tied = value['lastAt'] == at;
+    final tied = value['lastAt'] == at, hiddenSeq = value['hiddenSeq'];
     if (kind == null || at is! int || title is! String || from is! String || preview is! String) return null;
     if (kind == ChatKind.thread && (!ChatIds.valid(partner) || partner == me)) return null;
     if (seq is! int || readSeq is! int || seenSeq is! int || unread is! int || unread < 0 || closed is! bool) return null;
@@ -216,6 +228,7 @@ class InboxEntry {
       unread: readSeq >= seq ? 0 : unread,
       closed: closed,
       updated: updated is int ? DateTime.fromMillisecondsSinceEpoch(updated) : null,
+      hiddenSeq: hiddenSeq is int && hiddenSeq > 0 && hiddenSeq <= seq ? hiddenSeq : 0,
     );
   }
 }

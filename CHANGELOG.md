@@ -1,3 +1,8 @@
+## 5.6.3
+
+- InboxEntry.hiddenSeq: a message the user deleted for themselves, kept on their own row, and lastHidden when it is
+  the last shown one, so every phone of theirs can say so in the inbox.
+
 ## 5.6.2
 
 - An open chat's live watch, when it fails, backs off as the inbox's does (1 s, doubling up to a minute, give or
