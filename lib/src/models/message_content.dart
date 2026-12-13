@@ -6,7 +6,7 @@ part 'message_events.dart';
 part 'message_media.dart';
 
 /// What a message says: [TextMessage], [ImageMessage], [MediaMessage], [AudioMessage], [VideoMessage], [LinkMessage]
-/// or [CustomMessage]. A chat's send takes one; the package adds who, when and its id.
+/// or [CustomMessage]; [UnknownMessage] for a kind a newer version sent. A chat's send takes one; the package adds who, when and its id.
 sealed class MessageContent {
   const MessageContent();
 
@@ -56,9 +56,46 @@ sealed class MessageContent {
       PinMessage.name => PinMessage._parse(value),
       RemovedMessage.name => const RemovedMessage(),
       SealedMessage.name => SealedMessage._parse(value),
-      _ => null,
+      _ => UnknownMessage._parse(value),
     };
     return content != null && content.fits(limits) ? content : null;
+  }
+}
+
+/// A kind this version doesn't know: a newer app sent it. Kept as it came, so it keeps its place in the chat (its seq,
+/// the unread, the receipts) and the app can say an update shows it. One with a [target] is an event on another
+/// message, and silent as the known events are.
+final class UnknownMessage extends MessageContent {
+  /// [raw], of kind [type].
+  const UnknownMessage(this.type, this.raw);
+
+  /// The longest kind taken: anything longer is no kind.
+  static const maxType = 32;
+
+  /// Its kind, as the newer app wrote it.
+  final String type;
+
+  /// It all, as it came.
+  final Map<String, Object?> raw;
+
+  @override
+  String get kind => type;
+  @override
+  bool get silent => target != null;
+  @override
+  String? get target => switch (raw['target']) {
+    final String t when ChatIds.valid(t) => t,
+    _ => null,
+  };
+  @override
+  bool fits(ChatLimits limits) => true;
+  @override
+  Map<String, Object?> toJson({bool local = false}) => raw;
+
+  static UnknownMessage? _parse(Map<Object?, Object?> value) {
+    final type = value['kind'];
+    if (type is! String || type.isEmpty || type.length > maxType || !value.keys.every((k) => k is String)) return null;
+    return UnknownMessage(type, Map<String, Object?>.from(value));
   }
 }
 

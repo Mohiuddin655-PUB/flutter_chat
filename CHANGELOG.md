@@ -1,3 +1,9 @@
+## 5.8.0
+
+- UnknownMessage: a message of a kind this version doesn't know (a newer app sent it) is kept as it came instead of
+  dropped, so it keeps its place in the chat and the app can say an update shows it. One with a target is an event on
+  another message: silent, and applied to nothing.
+
 ## 5.7.1
 
 - Chat.send takes an optional id: a message the app already shows as its own (one held before it went) goes as that
