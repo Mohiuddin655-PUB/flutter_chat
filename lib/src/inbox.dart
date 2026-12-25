@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 
@@ -64,6 +65,12 @@ class Inbox with _InboxMarking, _InboxPages {
   bool _olderDone = false;
   @override
   bool _loading = false;
+  @override
+  int _reached = 0;
+  @override
+  bool _behind = false;
+  @override
+  bool _wanted = false;
   Timer? _again;
   final _backoff = Backoff();
 
@@ -90,6 +97,7 @@ class Inbox with _InboxMarking, _InboxPages {
     final rows = await kept(s.config, 'inbox kept', () => s.config.local.inbox(s.uid), const <InboxEntry>[]);
     _rows[s.config.remote] = {for (final r in rows) r.threadId: r};
     _olderDone = await kept(s.config, 'inbox done', () => s.config.local.synced(s.uid, _InboxPages._doneKey), 0) == 1;
+    _reached = await kept(s.config, 'inbox reached', () => s.config.local.synced(s.uid, _InboxPages._reachedKey), 0);
     await _trim(s);
     await _show();
     _listen();
@@ -160,8 +168,9 @@ class Inbox with _InboxMarking, _InboxPages {
       // Each row heard is passed on as before, even one equal to the last (an open chat may catch up on it).
       if (!identical(before[r.threadId], r)) onRow?.call(r);
     }
-    if (remote == s.config.remote) await quietly(s.config, 'inbox save', () => s.config.local.saveInbox(s.uid, [..._rows[remote]!.values]));
+    if (remote == s.config.remote) await _save(s);
     await _show();
+    if (remote == s.config.remote && identical(_s, s)) await _resume();
   }
 
   @override
@@ -216,6 +225,9 @@ class Inbox with _InboxMarking, _InboxPages {
     _olderDone = false;
     _live = const {};
     _loading = false;
+    _reached = 0;
+    _behind = false;
+    _wanted = false;
     _chats.value = const [];
     _hidden.value = const [];
     _unread.value = 0;

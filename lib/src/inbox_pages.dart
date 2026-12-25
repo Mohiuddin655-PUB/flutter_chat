@@ -13,12 +13,20 @@ mixin _InboxPages {
   bool get _full;
   abstract bool _olderDone;
   abstract bool _loading;
+
+  /// The newest change (the server's time) up to which every change was read, 0 before the first: only a [_changes] that
+  /// ended moves it. The newest row kept can't say it: rows heard live jump past what changed while the phone was away.
+  abstract int _reached;
+
+  /// A [sync] or a page ([more]) that failed, or was asked while another read was on the way: done by [_resume].
+  abstract bool _behind;
+  abstract bool _wanted;
   Set<String> get _live;
   void Function(InboxEntry row)? get onRow;
   void _listen();
   Future<void> _show();
 
-  /// How far back a [sync] reads before the newest change kept: a change written with a slightly older server time
+  /// How far back a [sync] reads before [_reached]: a change written with a slightly older server time
   /// (sent before the last read, kept after) isn't missed.
   static const _overlap = Duration(minutes: 2);
 
@@ -29,6 +37,7 @@ mixin _InboxPages {
   /// marks, and whether every row is kept (the phone's store, under names no chat can have).
   static const _syncedKey = '~inbox';
   static const _forgotKey = '~inboxForgot';
+  static const _reachedKey = '~inboxReached';
   // Renamed in 5.7.0 and 6.0.0: an older version took a short page for the end, and let go the older rows with this
   // still set, so every phone reads past it once more.
   static const _doneKey = '~inboxDone3';
@@ -43,19 +52,22 @@ mixin _InboxPages {
   /// The app server's rows kept on this phone.
   Map<String, InboxEntry> _kept(ChatSession s) => _rows.putIfAbsent(s.config.remote, () => {});
 
-  /// In step with the server, as messengers do at any size: only the rows changed since the newest change kept, and
-  /// the chats removed since (dropped); never every row, as every change to a row says when it was made (the rules
-  /// see to it). A phone away longer than removed marks are kept starts again from the newest page. A launch, the app
+  /// In step with the server, as messengers do at any size: only the rows changed since [_reached], and the chats
+  /// removed since (dropped); not every row, as every change to a row says when it was made (the rules see to it), but
+  /// once, while [_reached] isn't known. A phone away longer than removed marks are kept starts again from the newest page. A launch, the app
   /// coming back to the front and the connection coming back each sync.
   Future<void> sync() async {
     final s = _s;
-    if (s == null || _loading) return;
+    if (s == null) return;
+    if (_loading) {
+      _behind = true;
+      return;
+    }
     final now = DateTime.now().millisecondsSinceEpoch;
     final last = await kept(s.config, 'inbox synced', () => s.config.local.synced(s.uid, _syncedKey), 0);
-    final newest = _newest(s);
     if (last > 0 && now - last > _removedKept.inMilliseconds) {
       await _restart(s);
-    } else if (newest != null && !await _changes(s, newest)) {
+    } else if (_kept(s).isNotEmpty && !await _changes(s)) {
       return;
     }
     await quietly(s.config, 'inbox synced', () => s.config.local.saveSynced(s.uid, _syncedKey, now));
@@ -64,22 +76,36 @@ mixin _InboxPages {
       final done = await guard<void>(s.config, 'inbox forget removed', () => s.config.remote.inboxForgetRemoved(s.uid, before: DateTime.now().subtract(_removedKept)));
       if (done.ok) await quietly(s.config, 'inbox forgot', () => s.config.local.saveSynced(s.uid, _forgotKey, now));
     }
+    if (_wanted && identical(_s, s)) await more();
+  }
+
+  /// What failed or had to wait, once the server is heard again: the changes first, then the page.
+  Future<void> _resume() async {
+    if (_loading) return;
+    if (_behind) await sync();
+    if (_wanted && !_behind) await more();
   }
 
   /// Every kept row let go but the live page's: what changed while the phone was away can't all be known.
   Future<void> _restart(ChatSession s) async {
     _kept(s).removeWhere((id, _) => !_live.contains(id));
+    _reached = 0;
     await _done(s, false);
     await _save(s);
     await _show();
   }
 
-  /// The rows changed since [newest] (the newest change kept), and the chats removed since (dropped), read once; false
-  /// when it couldn't finish.
-  Future<bool> _changes(ChatSession s, DateTime newest) async {
+  /// The rows changed since [_reached], and the chats removed since (dropped), read once; false when it couldn't finish
+  /// ([_behind] until it does).
+  Future<bool> _changes(ChatSession s) async {
     _loading = true;
+    _behind = true;
     try {
-      final since = newest.subtract(_overlap);
+      final first = _reached == 0;
+      final since = first ? DateTime.fromMillisecondsSinceEpoch(0) : DateTime.fromMillisecondsSinceEpoch(_reached).subtract(_overlap);
+      // Every row is read the first time, but only the marks since the newest row: the older ones were dropped by then.
+      final goneSince = first ? _newest(s)?.subtract(_overlap) ?? since : since;
+      var reached = _reached;
       String? after;
       while (identical(_s, s)) {
         final got = await guard<ChatPage<InboxEntry>>(
@@ -90,12 +116,19 @@ mixin _InboxPages {
         if (got case ChatFailed()) return false;
         final page = (got as ChatOk<ChatPage<InboxEntry>>).value;
         _merge(s, page.items);
+        for (final r in page.items) {
+          reached = max(reached, r.updated?.millisecondsSinceEpoch ?? 0);
+        }
         if (page.last) break;
         after = page.next;
       }
-      final removed = await guard<List<String>>(s.config, 'inbox removed', () => s.config.remote.inboxRemoved(s.uid, since: since, limit: _changesPage));
+      final removed = await guard<List<String>>(s.config, 'inbox removed', () => s.config.remote.inboxRemoved(s.uid, since: goneSince, limit: _changesPage));
       if (removed case ChatFailed()) return false;
+      if (!identical(_s, s)) return false;
       await _drop(s, (removed as ChatOk<List<String>>).value);
+      if (!identical(_s, s)) return false;
+      _reached = reached;
+      _behind = false;
       await _save(s);
       await _show();
       return identical(_s, s);
@@ -107,10 +140,13 @@ mixin _InboxPages {
   DateTime? _newest(ChatSession s) => _kept(s).values.map((r) => r.updated).nonNulls.fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
 
   /// The next older page, after the oldest row kept, read once; false when there are no more, or while one is on the
-  /// way. A page with nothing new (its rows left out by the server, or pinned and so kept already) is read past.
+  /// way (this one then follows it). A page with nothing new (its rows left out by the server, or pinned and so kept already) is read past.
   Future<bool> more() async {
     final s = _s;
-    if (s == null || _full || _olderDone || _loading) return false;
+    if (s == null || _full || _olderDone) return _wanted = false;
+    // Until its page has come: one that failed, or had to wait, is asked again ([_resume]).
+    _wanted = true;
+    if (_loading) return false;
     _loading = true;
     try {
       final oldest = _oldest(s);
@@ -123,20 +159,22 @@ mixin _InboxPages {
         last = page.last;
         after = page.next;
       }
+      _wanted = false;
       await _done(s, last);
       await _save(s);
       await _show();
       return added;
     } finally {
       _loading = false;
+      if (_behind && !_wanted && identical(_s, s)) unawaited(sync());
     }
   }
 
-  /// A pull to refresh: the newest page listened to again, and only the rows changed or removed since the newest kept.
+  /// A pull to refresh: the newest page listened to again, and only the rows changed or removed since [_reached].
   Future<void> refresh() async {
     _listen();
-    final s = _s, newest = s == null ? null : _newest(s);
-    if (s != null && newest != null && !_full && !_loading) await _changes(s, newest);
+    final s = _s;
+    if (s != null && _kept(s).isNotEmpty && !_full && !_loading) await _changes(s);
     await _show();
   }
 
@@ -206,5 +244,11 @@ mixin _InboxPages {
     return added;
   }
 
-  Future<void> _save(ChatSession s) => quietly(s.config, 'inbox save', () => s.config.local.saveInbox(s.uid, [..._kept(s).values]));
+  /// The rows, with how far they reach: always both, as a background engine keeps its own in the same store, and rows
+  /// of one with the reach of the other would hide a gap.
+  Future<void> _save(ChatSession s) async {
+    final reached = _reached;
+    await quietly(s.config, 'inbox save', () => s.config.local.saveInbox(s.uid, [..._kept(s).values]));
+    await quietly(s.config, 'inbox reached', () => s.config.local.saveSynced(s.uid, _reachedKey, reached));
+  }
 }

@@ -1,3 +1,12 @@
+## 6.0.1
+
+- Fixed: chats missing from the middle of the inbox. After a time away the changes were read since the newest row kept,
+  which the live page could already have moved past them (more than a page changed, or the first sync failed). How far
+  every change was read is now remembered on its own, and only a sync that ended moves it. A phone that doesn't know it
+  yet reads every row once, which fills what it missed.
+- A sync or a page that failed, or was asked while another read was on the way, is done once the server is heard again,
+  so the list doesn't stop before its end.
+
 ## 6.0.0
 
 - Fixed: older chats went from the inbox, and were forgotten on the phone, when the server left a row out of the newest
