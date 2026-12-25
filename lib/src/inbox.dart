@@ -49,7 +49,7 @@ class Inbox with _InboxMarking, _InboxPages {
   /// Rows by thread, as the servers last gave them (the app's server, then each extension).
   @override
   final _rows = <ChatRemote, Map<String, InboxEntry>>{};
-  final _subs = <StreamSubscription<List<InboxEntry>>>[];
+  final _subs = <StreamSubscription<ChatPage<InboxEntry>>>[];
 
   /// The newest rows, heard live: one page; [_full] when it holds every row (no older ones), [_live] its threads.
   @override
@@ -108,9 +108,9 @@ class Inbox with _InboxMarking, _InboxPages {
         remote
             .watchInbox(s.uid, limit: _window)
             .listen(
-              (rows) {
+              (page) {
                 _backoff.reset();
-                unawaited(_heard(remote, rows));
+                unawaited(_heard(remote, page));
               },
               onError: (Object e, StackTrace st) {
                 tell(s.config, e, st, 'inbox watch');
@@ -122,12 +122,14 @@ class Inbox with _InboxMarking, _InboxPages {
     }
   }
 
-  Future<void> _heard(ChatRemote remote, List<InboxEntry> rows) async {
+  Future<void> _heard(ChatRemote remote, ChatPage<InboxEntry> page) async {
     final s = _s;
     if (s == null || s.ended) return;
+    // Whether these are all the rows is the server's to say: it may leave some out, so fewer than asked isn't the end.
+    final rows = page.items, complete = page.last;
     final before = _rows[remote] ?? const {};
     if (remote == s.config.remote) {
-      _full = rows.length < _window;
+      _full = complete;
       _live = {for (final r in rows) r.threadId};
     }
     // A hidden row comes back with its next message.
@@ -136,9 +138,8 @@ class Inbox with _InboxMarking, _InboxPages {
         if (_marks.value.hidden.contains(r.threadId) && r.seq > (before[r.threadId]?.seq ?? r.seq)) r.threadId,
     };
     if (back.isNotEmpty) await _mark(_marks.value.copyWith(hidden: {..._marks.value.hidden}..removeAll(back)));
-    // The rows heard are all of them down to the oldest heard (all of them when fewer than asked): one kept from
-    // that range and not heard any more was taken away (the user left, was taken out, or the chat was wiped).
-    final complete = rows.length < _window;
+    // The rows heard are all of them down to the oldest heard (every row when [complete]): one kept from that range
+    // and not heard any more was taken away (the user left, was taken out, or the chat was wiped).
     final oldest = rows.isEmpty ? null : rows.map((r) => r.at).reduce((a, b) => a.isBefore(b) ? a : b);
     final heard = {for (final r in rows) r.threadId};
     final gone = {

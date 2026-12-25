@@ -12,17 +12,19 @@ import '../models/message.dart';
 /// for what it hasn't got. Every answer is a [ChatResult]; a stream may end with an error, which the package takes
 /// as the server being unreachable and listens again later.
 abstract interface class ChatRemote {
-  /// [uid]'s inbox rows, newest first, [limit] at a time; [after] is the last page's [ChatPage.next].
+  /// [uid]'s inbox rows, newest first, [limit] at a time; [after] is the last page's [ChatPage.next]. A server may
+  /// leave rows out of a page (one that isn't to show yet), so a page may hold fewer than [limit], even none, with more
+  /// after it: only a null [ChatPage.next] says there are no more, here, in [inboxChanged] and in [watchInbox].
   Future<ChatResult<ChatPage<InboxEntry>>> inbox(String uid, {String? after, required int limit});
 
   /// Where the page after [row] starts: the [after] of [inbox] that reads on from it (a page's [ChatPage.next] when
   /// [row] is its last), so a phone that kept rows down to [row] reads on from there.
   String inboxAfter(InboxEntry row);
 
-  /// [uid]'s rows changed at [since] or after (their [InboxEntry.updated]), the earliest changed first, [limit] at
-  /// most: read once, so a phone that keeps the whole inbox reads only what changed. Rows no newer app or server wrote
-  /// since have no time and are left out.
-  Future<ChatResult<List<InboxEntry>>> inboxChanged(String uid, {required DateTime since, required int limit});
+  /// [uid]'s rows changed at [since] or after (their [InboxEntry.updated]), the earliest changed first, [limit] at a
+  /// time ([after] is the last page's [ChatPage.next]): read once, so a phone that keeps the whole inbox reads only what
+  /// changed. Rows no newer app or server wrote since have no time and are left out.
+  Future<ChatResult<ChatPage<InboxEntry>>> inboxChanged(String uid, {required DateTime since, String? after, required int limit});
 
   /// [uid]'s chats whose row was removed at [since] or after (a partner's account deleted, taken out of a chat), [limit]
   /// at most, read once: a phone keeping the whole inbox drops them.
@@ -32,8 +34,9 @@ abstract interface class ChatRemote {
   /// away longer reads every row again).
   Future<ChatResult<void>> inboxForgetRemoved(String uid, {required DateTime before});
 
-  /// [uid]'s newest [limit] rows, each time one of them changes (all of them each time).
-  Stream<List<InboxEntry>> watchInbox(String uid, {required int limit});
+  /// [uid]'s newest [limit] rows, each time one of them changes (all of them each time); [ChatPage.next] is null only
+  /// when the inbox holds no older ones.
+  Stream<ChatPage<InboxEntry>> watchInbox(String uid, {required int limit});
 
   /// Chat [id], with its members; notFound when it isn't there.
   Future<ChatResult<ChatThread>> thread(String id);

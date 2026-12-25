@@ -1,3 +1,12 @@
+## 6.0.0
+
+- Fixed: older chats went from the inbox, and were forgotten on the phone, when the server left a row out of the newest
+  page: fewer rows than asked was taken for the whole inbox. Now only the server says so (ChatPage.next is null), and a
+  page with nothing new is read past. Whether every row is kept is remembered under a new name, so a phone that lost its
+  older chats reads them again.
+- Breaking, for a ChatRemote: watchInbox gives a ChatPage each time, and inboxChanged a ChatPage, with `after` for the
+  page after it.
+
 ## 5.8.0
 
 - UnknownMessage: a message of a kind this version doesn't know (a newer app sent it) is kept as it came instead of

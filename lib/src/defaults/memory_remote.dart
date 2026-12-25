@@ -87,13 +87,14 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
   String inboxAfter(InboxEntry row) => '${row.at.millisecondsSinceEpoch}|${row.threadId}';
 
   @override
-  Future<ChatResult<List<InboxEntry>>> inboxChanged(String uid, {required DateTime since, required int limit}) async {
-    if (_offline<List<InboxEntry>>() case final failed?) return failed;
+  Future<ChatResult<ChatPage<InboxEntry>>> inboxChanged(String uid, {required DateTime since, String? after, required int limit}) async {
+    if (_offline<ChatPage<InboxEntry>>() case final failed?) return failed;
     final changed = [
       for (final r in _rows[uid]?.values ?? const <InboxEntry>[])
         if (r.updated case final at? when !at.isBefore(since)) r,
     ]..sort((a, b) => a.updated!.compareTo(b.updated!));
-    return ChatOk(changed.take(limit).toList());
+    final from = int.tryParse(after ?? '') ?? 0, to = from + limit;
+    return ChatOk(ChatPage(changed.skip(from).take(limit).toList(), next: changed.length > to ? '$to' : null));
   }
 
   @override
@@ -111,15 +112,20 @@ class MemoryRemote with _MemoryLiveParts, _MemorySearch implements ChatRemote {
   }
 
   @override
-  Stream<List<InboxEntry>> watchInbox(String uid, {required int limit}) {
+  Stream<ChatPage<InboxEntry>> watchInbox(String uid, {required int limit}) {
+    ChatPage<InboxEntry> newest() {
+      final rows = _sorted(uid), page = rows.take(limit).toList();
+      return ChatPage(page, next: rows.length > limit ? inboxAfter(page.last) : null);
+    }
+
     final changes = _inboxes.putIfAbsent(uid, StreamController<void>.broadcast).stream;
     StreamSubscription<void>? sub;
-    late final StreamController<List<InboxEntry>> out;
+    late final StreamController<ChatPage<InboxEntry>> out;
     // Changes are heard from the moment it is listened to, so none is missed between the first rows and the next.
-    out = StreamController<List<InboxEntry>>(
+    out = StreamController<ChatPage<InboxEntry>>(
       onListen: () {
-        sub = changes.listen((_) => out.add(_sorted(uid).take(limit).toList()));
-        out.add(_sorted(uid).take(limit).toList());
+        sub = changes.listen((_) => out.add(newest()));
+        out.add(newest());
       },
       onCancel: () async {
         await sub?.cancel();

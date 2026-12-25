@@ -158,7 +158,7 @@ void testChatRemote(String name, FutureOr<ChatContract> Function() make, {requir
       final next = (await r(a).inbox(a, after: page.next, limit: 1)).value!;
       expect(next.items.single.threadId, ac.id);
       final seen = <int>[];
-      final sub = r(a).watchInbox(a, limit: 30).listen((rows) => seen.add(rows.length));
+      final sub = r(a).watchInbox(a, limit: 30).listen((page) => seen.add(page.items.length));
       await wait();
       await r(c).send(text(ac.id, c, 'ping'), ac.members);
       await wait();

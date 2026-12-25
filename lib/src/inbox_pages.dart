@@ -29,9 +29,9 @@ mixin _InboxPages {
   /// marks, and whether every row is kept (the phone's store, under names no chat can have).
   static const _syncedKey = '~inbox';
   static const _forgotKey = '~inboxForgot';
-  // Renamed in 5.7.0: an older version could keep it set after a short page (read from a live listener's rows), so
-  // every phone reads past it once more.
-  static const _doneKey = '~inboxDone2';
+  // Renamed in 5.7.0 and 6.0.0: an older version took a short page for the end, and let go the older rows with this
+  // still set, so every phone reads past it once more.
+  static const _doneKey = '~inboxDone3';
 
   /// How long a removed-chat mark is kept: a phone away longer can't learn every row removed meanwhile, so it starts
   /// again from the newest page.
@@ -80,14 +80,18 @@ mixin _InboxPages {
     _loading = true;
     try {
       final since = newest.subtract(_overlap);
-      var from = since;
+      String? after;
       while (identical(_s, s)) {
-        final got = await guard<List<InboxEntry>>(s.config, 'inbox sync', () => s.config.remote.inboxChanged(s.uid, since: from, limit: _changesPage));
+        final got = await guard<ChatPage<InboxEntry>>(
+          s.config,
+          'inbox sync',
+          () => s.config.remote.inboxChanged(s.uid, since: since, after: after, limit: _changesPage),
+        );
         if (got case ChatFailed()) return false;
-        final rows = (got as ChatOk<List<InboxEntry>>).value;
-        _merge(s, rows);
-        if (rows.length < _changesPage) break;
-        from = rows.last.updated ?? from;
+        final page = (got as ChatOk<ChatPage<InboxEntry>>).value;
+        _merge(s, page.items);
+        if (page.last) break;
+        after = page.next;
       }
       final removed = await guard<List<String>>(s.config, 'inbox removed', () => s.config.remote.inboxRemoved(s.uid, since: since, limit: _changesPage));
       if (removed case ChatFailed()) return false;
@@ -102,17 +106,24 @@ mixin _InboxPages {
 
   DateTime? _newest(ChatSession s) => _kept(s).values.map((r) => r.updated).nonNulls.fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
 
-  /// The next older page, after the oldest row kept, read once; false when there are no more, or while one is on the way.
+  /// The next older page, after the oldest row kept, read once; false when there are no more, or while one is on the
+  /// way. A page with nothing new (its rows left out by the server, or pinned and so kept already) is read past.
   Future<bool> more() async {
     final s = _s;
     if (s == null || _full || _olderDone || _loading) return false;
     _loading = true;
     try {
       final oldest = _oldest(s);
-      final value = await _page(s, oldest == null ? null : s.config.remote.inboxAfter(oldest));
-      if (value == null) return false;
-      final added = _merge(s, value.items, paged: true);
-      await _done(s, value.next == null);
+      var after = oldest == null ? null : s.config.remote.inboxAfter(oldest);
+      var added = false, last = false;
+      while (!added && !last) {
+        final page = await _page(s, after);
+        if (page == null) return false;
+        added = _merge(s, page.items, paged: true);
+        last = page.last;
+        after = page.next;
+      }
+      await _done(s, last);
       await _save(s);
       await _show();
       return added;
